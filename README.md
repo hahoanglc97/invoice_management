@@ -1,11 +1,13 @@
-# Quản lý hóa đơn
+# AI Invoice Manager
 
-Ứng dụng hỗ trợ đăng nhập cho chủ cửa hàng, danh mục sản phẩm và nhà cung cấp, hóa đơn nháp, dòng hàng và ảnh hóa đơn. Hướng dẫn này dùng cho máy Linux đã cài Docker Engine và Docker Compose.
+**English** · [Tiếng Việt](README.vi.md)
 
-## Khởi động lần đầu
+A purchase invoice manager for a Vietnamese store. The owner can upload invoice photos, review extracted quantities and prices against the originals, and report on committed purchases. The interface is in Vietnamese. This guide uses the labels shown in the app.
 
-1. Sao chép `.env.example` thành `.env`, đặt quyền đọc cho chủ tệp bằng `chmod 600 .env`. Điền hai mật khẩu **khác nhau** được tạo bằng `openssl rand -hex 32`. Giữ `PUBLIC_ORIGIN` đúng với địa chỉ người dùng mở trên trình duyệt.
-2. Chạy các lệnh sau trong thư mục dự án. Hai lệnh bảo trì nhận biến mật khẩu từ tệp `.env` đã được nạp vào shell. Nhập và xác nhận mật khẩu chủ cửa hàng khi được hỏi.
+## First-time setup
+
+1. Install Docker Engine and Docker Compose on Linux, or start OrbStack on macOS. Copy `.env.example` to `.env` and run `chmod 600 .env`. Generate separate passwords for `POSTGRES_PASSWORD` and `APP_DB_PASSWORD` by running `openssl rand -hex 32` twice. Set `PUBLIC_ORIGIN` to the exact address you will open in your browser.
+2. From the project directory, build the images, migrate the database, and create the store owner. Enter and confirm the owner's login password when prompted.
 
    ```sh
    make build
@@ -19,93 +21,95 @@
    make health
    ```
 
-3. Mở [Quản lý hóa đơn](http://127.0.0.1:8080/), đăng nhập và chọn **Trạng thái** để kiểm tra dịch vụ. Dùng `make logs` để xem nhật ký và `make stop` để dừng dịch vụ. Dữ liệu nằm trên các volume riêng và được giữ khi dừng.
+3. Open [AI Invoice Manager](http://127.0.0.1:8080/), sign in, and choose **Trạng thái** to check service readiness. For later starts, run `make start`. Use `make logs` to view logs and `make stop` to stop services. Docker volumes retain your data.
 
-Cấu hình mặc định chỉ lắng nghe trên loopback. Trên máy chủ từ xa có thể dùng đường hầm SSH. Khi triển khai cho trình duyệt qua mạng, cấu hình cổng HTTPS bên ngoài trỏ đến Nginx nội bộ và đặt `PUBLIC_ORIGIN` thành địa chỉ HTTPS chính xác. Trình duyệt sẽ nhận cookie Secure. Không mở cổng PostgreSQL hoặc API trực tiếp. Không đưa .env hay dữ liệu thật vào Git.
+By default, the web server listens on loopback. For remote access, use an SSH tunnel or an HTTPS reverse proxy in front of Nginx. Set `PUBLIC_ORIGIN` to the public HTTPS origin so the browser receives a secure cookie. Keep PostgreSQL and the API private, and exclude `.env` and store data from Git.
 
-Để dùng ảnh dựng sẵn, đặt `BACKEND_IMAGE` và `WEB_IMAGE` thành các ảnh trong registry của bạn, chạy `docker compose pull` và bỏ bước `make build`.
+To deploy prebuilt images, set `BACKEND_IMAGE` and `WEB_IMAGE` to your registry images and run `docker compose pull`. You can then skip `make build`.
 
-## Nhập dữ liệu mua hàng
+## Enter purchases
 
-1. Mở **Sản phẩm** và nhập tên, biến thể, dung lượng và đơn vị cơ sở phù hợp. Nếu số lượng trong một quy cách thay đổi, thêm quy cách thay thế để giữ hệ số trên các dòng đã nhập.
-2. Mở **Nhà cung cấp** để quản lý thông tin và xác nhận tên hoặc mã hàng tương ứng với một sản phẩm.
-3. Trong **Hóa đơn**, tạo bản nháp. Mở bản nháp để thêm dòng hàng, ghi riêng giá trị in trên hóa đơn và giá trị đã xác nhận, rồi đính kèm ảnh gốc từng trang. Có thể dùng dấu chấm cho phần thập phân, ví dụ `2.5`. Để trống các giá trị chưa xác nhận.
-4. **Dòng mua hàng** mặc định hiển thị dữ liệu đã ghi nhận. Chọn **Nháp cần kiểm tra** để xem các dòng đang nhập.
+1. In **Sản phẩm**, enter the product name, variant, pack size and base unit. If a packaging factor changes, add a replacement so earlier purchases retain their original conversion.
+2. In **Nhà cung cấp**, enter the supplier details and confirm which product each supplier name or item code identifies.
+3. In **Hóa đơn**, create a draft and add its lines. Record printed values separately from confirmed values and attach the original image for each page. Use a decimal point for fractional values such as `2.5`. Leave unconfirmed values blank.
+4. **Dòng mua hàng** shows committed purchases by default. Select **Nháp cần kiểm tra** to see draft lines.
 
-## Đọc hóa đơn từ ảnh
+## Read invoice images
 
-Trong **Hóa đơn**, chọn **Tải ảnh và trích xuất**. Chọn tối đa 10 ảnh, xác nhận cách nhóm và thứ tự trang, rồi đưa ảnh vào hàng đợi. Mở hóa đơn để xem trạng thái, văn bản OCR hoặc đề xuất trích xuất. Sau khi xử lý, kiểm tra bên ảnh gốc và nhập giá trị đã xác nhận vào bản nháp. Dùng **Xử lý ảnh hóa đơn** để tạo lượt mới và giữ các kết quả trước.
+In **Hóa đơn**, choose **Tải ảnh và trích xuất**. Select up to ten images, confirm their grouping and page order, and submit them. Open the invoice to see processing status, OCR text and extraction proposals. Compare the results with the original before entering confirmed values. **Xử lý ảnh hóa đơn** starts another run and preserves earlier results.
 
-OCR tiếng Việt và tiếng Anh chạy trên máy chủ. Để chỉ xử lý nội bộ, đặt `OCR_MODE=ocr_only`. Trích xuất chữ qua OpenAI cần cấu hình khóa, tên mô hình, giá đầu vào/đầu ra và ngân sách trong `.env`. Mặc định ứng dụng giữ ảnh trên máy chủ. Gửi ảnh cần chế độ `allow_full_vision` và ô đồng ý ở chính lượt xử lý. Chế độ ảnh đã che dữ liệu hiện giữ ảnh nội bộ. Sau khi đổi cấu hình, tạo lại container worker.
+Vietnamese and English OCR run locally. Set `OCR_MODE=ocr_only` for local processing. OpenAI text extraction requires an API key, model, input and output token prices, and a budget in `.env`. Images stay local by default. Sending an image requires both `allow_full_vision` and consent for that processing run. Redacted-image mode currently keeps images local. Recreate the worker container after changing its environment.
 
-## Đối chiếu và ghi nhận mua hàng
+## Review and commit invoices
 
-Mở **Cần kiểm tra** để tìm các mục chưa xử lý. Trong hóa đơn, xác nhận nhà cung cấp, ngày, hệ số tiền, dòng hàng và số tiền dựa trên ảnh gốc. Khi hai lượt đọc có kết quả khác nhau, ghi rõ giá trị đã xác nhận và lý do. Có thể chọn **Ghi nhận nếu đây là mục bắt buộc cuối cùng** hoặc bấm **Làm mới mục kiểm tra**, rồi **Ghi nhận hóa đơn** khi đã đủ điều kiện. Hóa đơn nghi trùng hoặc có điều chỉnh chưa có chính sách sẽ ở lại để đối chiếu.
+Open **Cần kiểm tra** to find unresolved items. Use the original invoice to confirm the supplier, date, currency scale, lines and amounts. When extraction runs disagree, record the confirmed value and reason. Select **Ghi nhận nếu đây là mục bắt buộc cuối cùng** to commit after resolving the final blocker, or select **Làm mới mục kiểm tra** and then **Ghi nhận hóa đơn** when ready. Suspected duplicates and adjustments awaiting a policy decision stay in review.
 
-Hóa đơn đã ghi nhận có thể được hủy bằng lý do và xác nhận. Hủy ghi nhận giữ nguyên số tiền và lịch sử của hóa đơn, đồng thời loại hóa đơn khỏi dữ liệu mua hàng chính thức.
+To void a committed invoice, enter a reason and confirm. The app preserves its amounts and history and excludes it from official purchase reports.
 
-## Trò chuyện về hóa đơn
+## Chat about invoices
 
-Mở **Trò chuyện**, tạo hoặc chọn một cuộc trò chuyện. Chọn, kéo thả hoặc chụp ảnh, xác nhận cách nhóm các trang rồi gửi. Trạng thái xử lý và ảnh nguồn xuất hiện trong cuộc trò chuyện. Để trả lời, bấm **Xem mục đối chiếu**, chọn mục trên một hóa đơn và nhập câu trả lời, ví dụ “Đơn vị là thùng, giá ghi theo nghìn đồng”. Kiểm tra nội dung đề xuất rồi bấm **Áp dụng câu trả lời**. Chỉ chọn ghi nhận khi muốn đưa hóa đơn đủ điều kiện vào sổ mua hàng.
+Open **Trò chuyện** and create or select a conversation. Select, drag in or photograph invoice pages, confirm the grouping, and send them. The conversation shows progress and source images. Choose **Xem mục đối chiếu**, select a question for one invoice, and answer in Vietnamese. For example, “Đơn vị là thùng, giá ghi theo nghìn đồng” specifies cartons and prices in thousands of đồng. Review the proposal and choose **Áp dụng câu trả lời**. Select the commit option when the eligible invoice should enter the purchase ledger.
 
-Để tìm hóa đơn đã ghi nhận từ cuộc trò chuyện khác, nhập “Tìm hóa đơn số” và số hóa đơn. Các câu hỏi phân tích mua hàng sẽ có ở giai đoạn sau.
+To find a committed invoice from another conversation, enter “Tìm hóa đơn số” followed by its number. For purchase analysis, see [Reports and exports](#reports-and-exports).
 
-## Kiểm thử
+## Tests
 
-- Backend cơ bản với Python 3.12. Trong `backend`, tạo môi trường ảo, cài bằng `python -m pip install -r requirements-dev.lock` và chạy `python -m pytest`.
-- Kiểm thử PostgreSQL. Dùng cơ sở dữ liệu biệt lập đã được migrate, tạo tài khoản thử có tên `chủ-cửa-hàng` và mật khẩu `fixture-password-only`. Từ `backend`, đặt `DB_HOST`, `DB_PORT`, `APP_DB_PASSWORD`, `POSTGRES_PASSWORD` và chạy `RUN_POSTGRES_TESTS=1 python -m pytest`. Tuyệt đối không dùng cơ sở dữ liệu thật.
-- Frontend với Node 22. Trong `frontend`, chạy `npm ci`, `npm run build` và `npm test`.
-- Kiểm thử trình duyệt và giới hạn đăng nhập. Trên một stack Compose chạy riêng cho kiểm thử, dùng tài khoản thử vừa tạo. Trong `frontend`, chạy `npx playwright install chromium`, rồi chạy `npm run test:e2e` với `TEST_ORIGIN`, `TEST_OWNER_USERNAME` và `TEST_OWNER_PASSWORD`. Dùng stack thử riêng vì bài kiểm thử tiêu thụ hạn mức đăng nhập.
+- **Backend:** From `backend`, create a Python 3.12 virtual environment, install `python -m pip install -r requirements-dev.lock`, and run `python -m pytest`.
+- **PostgreSQL integration:** Migrate an isolated test database and create the test owner `chủ-cửa-hàng` with password `fixture-password-only`. Set `DB_HOST`, `DB_PORT`, `APP_DB_PASSWORD` and `POSTGRES_PASSWORD`, then run `RUN_POSTGRES_TESTS=1 python -m pytest` from `backend`. Use synthetic data.
+- **Frontend:** With Node 22, run `npm ci`, `npm run build` and `npm test` from `frontend`.
+- **Browser:** On a dedicated Compose test stack, set `TEST_ORIGIN`, `TEST_OWNER_USERNAME` and `TEST_OWNER_PASSWORD` for the test owner. From `frontend`, run `npx playwright install chromium` followed by `npm run test:e2e`. These tests exercise the login rate limit.
 
-Xem [kế hoạch](TASKS.md) và [kiến trúc triển khai](docs/DEPLOYMENT.md).
+See the [delivery plan](TASKS.md) and [deployment guide](docs/DEPLOYMENT.md).
 
-## Tra cứu và xuất báo cáo
+## Reports and exports
 
-Trang chủ hiển thị tổng tiền đã ghi nhận, hóa đơn gần đây, mục cần đối chiếu và tác vụ xử lý lỗi. Chọn khoảng ngày, nhà cung cấp hoặc sản phẩm để lọc số liệu. Khi lọc theo sản phẩm, tổng tiền là tiền các dòng của sản phẩm đó.
+The dashboard shows committed spending, recent invoices, pending reviews and failed jobs. Filter by date range, supplier or product. When filtering by product, the total covers the matching purchase lines.
 
-Trong **Báo cáo**, chọn hóa đơn hoặc dòng mua hàng rồi tải CSV hoặc XLSX. Mỗi lần xuất tối đa 10.000 dòng. Các ô số tiền và số lượng trong XLSX dùng dạng văn bản để giữ nguyên chữ số. Từ kết quả tra cứu, chọn **Xem dữ liệu nguồn** hoặc mở hóa đơn để xem bản gốc. Giá hiển thị là giá mua lịch sử.
+In **Báo cáo**, choose invoices or purchase lines and download CSV or XLSX. Each export supports up to 10,000 rows. XLSX stores monetary amounts and quantities as text to preserve precision. Choose **Xem dữ liệu nguồn** or open an invoice to inspect the source. Prices shown are historical purchase prices.
 
-Trong **Trò chuyện**, mục **Tra cứu mua hàng theo bộ lọc** hoạt động khi không có OpenAI. Nếu bật tùy chọn gửi câu hỏi, máy chủ có thể gửi câu hỏi đã lọc để chọn công cụ. Chỉ nhập thông tin cần thiết, tránh địa chỉ, số điện thoại và dữ liệu riêng. Quản trị viên cấu hình `OPENAI_QUERY_MODEL`, khóa API và hạn mức chi phí trong môi trường của worker.
+In **Trò chuyện**, **Tra cứu mua hàng theo bộ lọc** works offline. With per-question consent, the worker can send the filtered question to OpenAI to select a query tool. Only include the details needed to answer the question. Keep addresses, phone numbers and private details out of the question. Configure `OPENAI_QUERY_MODEL`, the API key and the budget in the worker environment.
 
-## Vận hành và ngân sách AI
+## Operations and AI budget
 
-Mở **Cài đặt** để xem dung lượng trống, số tác vụ chờ/lỗi, thời điểm sao lưu và chi phí AI trong tháng theo giờ Việt Nam. Chủ cửa hàng có thể sửa chế độ OCR, quyền gửi ảnh, tên mô hình, giá mỗi triệu token và hạn mức USD. Khóa API nằm trong môi trường riêng của worker. Đặt ngân sách `0` để chặn yêu cầu tính phí mới. Khoản chưa nhận được số token vẫn được giữ trong ngân sách. Lần gọi đã được cấp ngân sách có thể kết thúc sau khi đổi thiết lập.
+Open **Cài đặt** to inspect available storage, queued and failed jobs, the last backup and monthly AI costs in Vietnam time. The owner can change OCR mode, image permissions, models, prices per million tokens and the USD budget. The API key stays in the worker environment. Set the budget to `0` to block new paid requests. Requests with unknown token usage retain their budget reservation. An admitted call may finish after settings change.
 
-Khi dịch vụ AI không khả dụng, dùng OCR cục bộ, sửa bản nháp, tra cứu có bộ lọc và xuất báo cáo như bình thường. Với chế độ chỉ đọc ảnh bằng AI, chuyển về **Ưu tiên OCR** hoặc **Chỉ OCR cục bộ** để đọc ảnh trên máy.
+During an AI outage, local OCR, draft editing, filtered queries and exports remain available. If using vision-only mode, choose **Ưu tiên OCR** or **Chỉ OCR cục bộ** for local reading.
 
-## Sao lưu và khôi phục
+## Backup and recovery
 
-Chạy lệnh tại thư mục dự án bằng Python 3.10 trở lên. Chọn lúc cửa hàng ít sử dụng và chờ hàng đợi hết tác vụ đang chạy. Sao lưu tạm dừng web, API và worker, giữ PostgreSQL chạy, rồi khởi động lại những dịch vụ trước đó đang chạy. Chỉ chạy một lệnh bảo trì tại một thời điểm, và tránh sửa cơ sở dữ liệu trực tiếp trong lúc sao lưu.
+Run maintenance commands from the project directory with Python 3.10 or later. Choose a quiet period and wait for active jobs to finish. Backup pauses the web server, API and worker, keeps PostgreSQL running, and restarts the services that were running beforehand. Run one maintenance operation at a time and avoid direct database writes during backup.
+
+Replace the example private directory and Compose project name with your own.
 
 ```sh
-mkdir -p /duong-dan/bao-mat
-python3 scripts/backup.py backup /duong-dan/bao-mat/invoice-backup-2026-11-27 --project TEN_DU_AN
-python3 scripts/backup.py verify /duong-dan/bao-mat/invoice-backup-2026-11-27
-python3 scripts/backup.py prune /duong-dan/bao-mat --days 30
+mkdir -p /private/backup-directory
+python3 scripts/backup.py backup /private/backup-directory/invoice-backup-2026-11-27 --project your_project
+python3 scripts/backup.py verify /private/backup-directory/invoice-backup-2026-11-27
+python3 scripts/backup.py prune /private/backup-directory --days 30
 ```
 
-Lệnh `prune` hiển thị bản sao lưu hợp lệ quá hạn. Thêm `--apply` để thực sự xóa sau khi kiểm tra bản lưu bên ngoài. Giữ cả thư mục sao lưu cùng nhau, dùng ổ hoặc kho lưu trữ được mã hóa, và giữ khóa khôi phục riêng. Sau khi chép ra ngoài máy chủ, giải mã vào thư mục bảo mật và chạy lại `verify`. Kiểm tra khả năng đăng nhập, tổng tiền và ảnh nguồn trên môi trường khôi phục thử định kỳ. Tệp sao lưu có dữ liệu riêng và mã băm mật khẩu của chủ cửa hàng.
+The prune command previews verified backups older than the retention period. After checking your off-host copy, add `--apply` to delete them. Keep each backup directory together in encrypted storage and store recovery keys separately. After transferring a backup, decrypt it into a private directory and run `verify` again. Backups contain private invoice data and the owner's password hash. Periodically rehearse login, report totals and original-image access on a restored stack.
 
-Để diễn tập khôi phục, dùng một tên dự án Compose và một cổng chưa từng dùng cho hệ thống đang chạy. Thiết lập cấu hình cần thiết theo `configuration.json` và cấp mật khẩu cơ sở dữ liệu mới cho môi trường đích. Dùng ảnh ứng dụng tương thích với phiên bản trong bản sao lưu.
+For a restore drill, use a new Compose project, fresh volumes and an available port. Use `configuration.json` to configure the destination, supply new database credentials, and select application images compatible with the backup revision.
 
 ```sh
 export WEB_PORT=18099 PUBLIC_ORIGIN=http://127.0.0.1:18099
-python3 scripts/backup.py restore /duong-dan/bao-mat/invoice-backup-2026-11-27 --project invoice_restore_test --confirm-project invoice_restore_test
+python3 scripts/backup.py restore /private/backup-directory/invoice-backup-2026-11-27 --project invoice_restore_test --confirm-project invoice_restore_test
 docker compose -p invoice_restore_test up -d --wait
 sh scripts/healthcheck.sh "$PUBLIC_ORIGIN"
 sh scripts/monitor.sh invoice_restore_test
 ```
 
-Khôi phục yêu cầu volume mới. Mở URL thử, đăng nhập bằng tài khoản có trong bản sao lưu, xem hóa đơn và ảnh gốc, rồi đối chiếu tổng tiền bằng báo cáo. Sau khi kiểm tra, dừng dự án thử bằng `docker compose -p invoice_restore_test stop`.
+Open the test URL, sign in with the owner account from the backup, inspect invoices and original images, and compare report totals. Stop the test project with `docker compose -p invoice_restore_test stop`.
 
-Trên máy đích, thử tải bằng một dự án Compose riêng với dữ liệu tổng hợp. Cấp `TEST_OWNER_USERNAME` và `TEST_OWNER_PASSWORD` của tài khoản thử trong môi trường, rồi chạy:
+For a load drill on the destination server, use a dedicated Compose project with synthetic data. Set `TEST_OWNER_USERNAME` and `TEST_OWNER_PASSWORD` in the environment, and point `PUBLIC_ORIGIN` at that project.
 
 ```sh
 fixture=$(mktemp)
 python3 scripts/check-production.py seed "$PUBLIC_ORIGIN" "$fixture"
-sh scripts/monitor.sh TEN_DU_AN_THU
+sh scripts/monitor.sh your_test_project
 python3 scripts/check-production.py load "$PUBLIC_ORIGIN" "$fixture"
-sh scripts/monitor.sh TEN_DU_AN_THU
+sh scripts/monitor.sh your_test_project
 ```
 
-Ghi lại bộ nhớ khả dụng của máy chủ, sự kiện hết bộ nhớ, thời gian OCR và độ trễ p95. Chỉ chạy `seed` và `load` trên dự án thử vì chúng tạo hóa đơn và ảnh tổng hợp.
+Record available host memory, out-of-memory events, OCR duration and p95 latency. Both `seed` and `load` create synthetic records and images in the test project.

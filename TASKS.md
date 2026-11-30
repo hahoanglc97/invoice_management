@@ -17,7 +17,7 @@
 
 - Passed on OrbStack Linux: clean PostgreSQL 16 migration, owner provisioning, all four Compose services healthy, and successful API liveness and readiness through Nginx. Only the web service published a host port.
 - Passed: 9 Pytest tests including 3 live PostgreSQL integration tests, 2 Vitest tests, the TypeScript and Vite production build, and 1 Playwright test covering login, navigation, reload, logout, throttling and the private file boundary.
-- Idle memory snapshot: web 8.23 MiB, API 51.39 MiB, worker 34.42 MiB, database 23.56 MiB. Production load testing on the 4-core, 4-GB host remains a Phase 7 gate. See the [Vietnamese runbook](README.md).
+- Idle memory snapshot: web 8.23 MiB, API 51.39 MiB, worker 34.42 MiB, database 23.56 MiB. Production load testing on the 4-core, 4-GB host remains a Phase 7 gate. See the [Vietnamese runbook](README.vi.md).
 
 ## Phase 2 verification
 
