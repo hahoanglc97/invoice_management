@@ -92,6 +92,38 @@ def upload(request, images, groups, key, *, status=202, consent=False):
                    form={} if groups is None else {"groups": json.dumps({"groups": groups, "vision_consent": consent})})
 
 
+def test_heic_upload_preview_and_ocr(business):
+    request, client, engine = business
+    buffer = BytesIO()
+    with Image.open(BytesIO(png())) as image:
+        image.save(buffer, format="HEIF", quality=90)
+    original = buffer.getvalue()
+    loaded = request("POST", "/assets/upload", status=202, headers={"Idempotency-Key": str(uuid4())},
+                     files={"files": ("IMG_1234.HEIC", original, "application/octet-stream")}).json()
+    route = f"/assets/{loaded['asset_ids'][0]}/content"
+    response = request("GET", route)
+    assert response.headers["content-type"] == "image/heic"
+    assert response.content == original
+    preview = request("GET", route, params={"preview": "true"})
+    assert preview.headers["content-type"] == "image/jpeg"
+    with Image.open(BytesIO(preview.content)) as image:
+        assert image.size == (1100, 500)
+    request("POST", "/assets/upload", status=422, headers={"Idempotency-Key": str(uuid4())},
+            files={"files": ("fake.HEIC", png(), "application/octet-stream")})
+    draft = request("POST", "/invoices", {"invoice_number": "HEIC TEST"}, status=201).json()
+    request("PUT", f"/invoices/{draft['id']}/pages/1/content", version=draft["version"], content=original,
+            headers={"Content-Type": "image/heif"})
+    attached = request("GET", f"/invoices/{draft['id']}").json()
+    assert attached["pages"][0]["asset_id"] == loaded["asset_ids"][0]
+
+    job = queue.claim(engine)
+    assert str(job["id"]) == loaded["documents"][0]["job_id"]
+    storage = OriginalStorage(client.app.state.storage_root)
+    ocr, extracted = process_document(engine, storage, job, ExtractionSettings(mode="ocr_only"))
+    assert queue.finish(engine, job, ocr, extracted)
+    assert "340000" in ocr[0]["raw_text"]
+
+
 def test_upload_order_dedup_recovery_and_local_ocr(business):
     request, client, engine = business
     storage = OriginalStorage(client.app.state.storage_root)

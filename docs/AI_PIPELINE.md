@@ -2,7 +2,7 @@
 
 ## Phase 3 implementation
 
-- Intake accepts up to ten JPEG, PNG or WebP originals, 12 MiB each and 48 MiB combined, with a 20-megapixel ceiling before decode. For multiple files the operator confirms the order and grouping. The API accepts original-pixel crops and manual rotations, including distinct regions of a shared original.
+- Intake accepts up to ten JPEG, PNG, WebP or HEIC/HEIF originals, 12 MiB each and 48 MiB combined, with a 20-megapixel ceiling before decode. For multiple files the operator confirms the order and grouping. The API accepts original-pixel crops and manual rotations, including distinct regions of a shared original.
 - An invoice generation captures ordered page snapshots and operator vision consent. PostgreSQL owns job leases, attempts and idempotency. The worker processes one page at a time with Pillow, headless OpenCV and Tesseract `vie+eng`. It preserves text, estimated table rows and cells, confidence, and boxes in original pixels. The transform records crop, orientation, rotation, scale and deskew.
 - OCR and remote runs are append-only. Results are proposals. The worker never applies extracted dates, identities, currency scale, quantities or money to draft fields. Explicit user review and official posting belong to Phase 4.
 - `ocr_only` keeps the entire job local. `ocr_first` can send minimized OCR text if an API key, text model, prices and budget are configured. `vision_only` skips OCR. Image dispatch uses at most two downscaled relevant pages or operator-defined crops and requires `allow_full_vision` plus consent on the job. Redacted vision fails closed pending a reliable redaction and approval workflow. OCR confidence and layout reconstruction are heuristic.

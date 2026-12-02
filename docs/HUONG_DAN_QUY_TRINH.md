@@ -14,7 +14,7 @@ Trong **Nhà cung cấp**, kiểm tra thông tin nơi bán và xác nhận mã h
 
 | Cách nhập | Thao tác |
 | --- | --- |
-| Tải ảnh để đọc chữ | Vào **Hóa đơn → Tải ảnh và trích xuất**. Chọn tối đa 10 ảnh JPEG, PNG hoặc WebP. Xác nhận ảnh nào thuộc cùng hóa đơn và thứ tự các trang, rồi gửi xử lý. |
+| Tải ảnh để đọc chữ | Vào **Hóa đơn → Tải ảnh và trích xuất**. Chọn tối đa 10 ảnh JPEG, PNG, WebP hoặc HEIC/HEIF. Xác nhận ảnh nào thuộc cùng hóa đơn và thứ tự các trang, rồi gửi xử lý. |
 | Nhập trực tiếp | Tạo bản nháp trong **Hóa đơn**, nhập thông tin và các dòng hàng. Có thể đính kèm ảnh gốc để đối chiếu. |
 | Gửi ảnh qua trò chuyện | Vào **Trò chuyện**, chọn hoặc tạo cuộc trò chuyện, thêm ảnh và xác nhận cách nhóm trang. Theo dõi trạng thái trên thẻ hóa đơn trong cuộc trò chuyện. |
 

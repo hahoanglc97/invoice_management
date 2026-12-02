@@ -98,3 +98,5 @@ Revision `0006_queries` follows `0005_chat`. `chat_messages (1) → (0..1) chat_
 ## Phase 7 migration
 
 Revision `0007_operations` adds the singleton `app_settings`, with optimistic versioning and non-secret JSON configuration overrides. Changes append a settings audit event in the same transaction. Settings updates and both AI reservation paths share a transaction-scoped advisory lock. A job using a previous configuration version cannot reserve another hosted call after a settings change. The existing AI usage ledger remains authoritative for monthly accounting.
+
+Revision `0008_heic` allows the canonical `image/heic` MIME type in `file_assets`. The upgrade preserves existing rows. A downgrade requires the database to contain only the previously supported MIME types.

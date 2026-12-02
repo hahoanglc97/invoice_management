@@ -98,3 +98,8 @@ Phase 2 keeps packaging factors immutable by using new records for replacements.
 
 - Use a light theme, system fonts, and a collapsible navigation menu for narrow screens. The dashboard groups recorded purchases separately from the store-wide review queue and links to chat for invoice intake.
 - Split the spreadsheet explorer, chat, and operations into route-loaded modules. The dashboard and report filters share lightweight components with the explorer. The static deployment uses the existing dependency lock.
+
+## HEIC invoice photos
+
+- Keep uploaded HEIC/HEIF bytes and hashes as evidence. Store the canonical `image/heic` MIME type after verifying the decoded format. Apply the existing single-frame, byte and pixel limits.
+- Use the pinned Pillow HEIF plugin in the API and serial worker. Serve an authenticated JPEG rendering on request at the decoded source dimensions, so saved evidence boxes still align. Use the original endpoint for the source file.

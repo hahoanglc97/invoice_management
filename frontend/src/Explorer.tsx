@@ -1,3 +1,4 @@
+import { invoiceImageAccept, invoiceImagePreview } from "./invoiceImages";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ClientSideRowModelModule, ColumnApiModule, ModuleRegistry, TextEditorModule, type ColDef } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
@@ -464,7 +465,7 @@ function Evidence({ api, invoice, reload }: { api: Api; invoice: Row; reload: ()
         onClick={() => { setSelected(Number(page.page_number)); setError(""); }}>Trang {value(page.page_number)}</button>)}
     </div>}
     {active ? <a href={"/api/assets/" + value(active.asset_id) + "/content"} target="_blank" rel="noreferrer">
-      <img src={"/api/assets/" + value(active.asset_id) + "/content"} alt={"Hóa đơn, trang " + value(active.page_number)}
+      <img src={invoiceImagePreview("/api/assets/" + value(active.asset_id) + "/content")} alt={"Hóa đơn, trang " + value(active.page_number)}
         onError={() => setError("Không thể tải ảnh hóa đơn.")} />
     </a> : <p>Chưa có ảnh hóa đơn.</p>}
     {error && <p role="alert">{error}</p>}
@@ -483,7 +484,7 @@ function Evidence({ api, invoice, reload }: { api: Api; invoice: Row; reload: ()
         <label>Số trang<input type="number" name="page" min={1} max={100} required
           defaultValue={Array.from({ length: 100 }, (_, index) => index + 1)
             .find(number => !pages.some(page => page.page_number === number)) ?? 100} /></label>
-        <label>Ảnh JPEG, PNG hoặc WebP<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required /></label>
+        <label>Ảnh JPEG, PNG, WebP hoặc HEIC/HEIF<input type="file" name="image" accept={invoiceImageAccept} required /></label>
       </div>
     </Editor>}
     {draft && active && <button type="button" onClick={async () => {
@@ -599,7 +600,7 @@ function IntakeEditor({ api, refresh }: { api: Api; refresh: () => void }) {
     setDocuments(result.documents);
     refresh();
   }}>
-    <label>Ảnh hóa đơn (tối đa 10 ảnh)<input type="file" accept="image/jpeg,image/png,image/webp" multiple required
+    <label>Ảnh hóa đơn (tối đa 10 ảnh)<input type="file" accept={invoiceImageAccept} multiple required
       onChange={event => { setFiles(Array.from(event.target.files ?? [])); setGrouping(""); reset(); }} /></label>
     {files.length > 0 && <ol aria-label="Thứ tự trang">{files.map((file, index) => <li key={index}>
       {file.name}{" "}

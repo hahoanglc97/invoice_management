@@ -17,7 +17,7 @@ from starlette.datastructures import UploadFile
 from app.invoices import business as b
 from app.ingestion import processing as queue
 from app.conversation.chat import add_upload, owned_session
-from app.invoices.business_routes import IMAGE_TYPES, image_details, pagination
+from app.invoices.business_routes import SUPPORTED_IMAGES, image_details, pagination, upload_mime
 from app.invoices.business_schemas import InvoiceInput
 from app.core.storage import MAX_ORIGINAL_BYTES
 
@@ -52,14 +52,15 @@ def idempotency(request):
 def prepare(storage, files, grouping):
     prepared = []
     for file in files:
-        if not isinstance(file, UploadFile) or file.content_type not in IMAGE_TYPES.values():
-            raise b.BusinessError(415, "unsupported_image", "Chỉ hỗ trợ JPEG, PNG và WebP.")
+        if not isinstance(file, UploadFile):
+            raise b.BusinessError(415, "unsupported_image", SUPPORTED_IMAGES)
+        mime = upload_mime(file.content_type, file.filename)
         if not file.size or file.size > MAX_ORIGINAL_BYTES:
             raise b.BusinessError(413, "image_too_large", "Mỗi ảnh phải có dữ liệu và tối đa 12 MiB.")
-        width, height = image_details(file.file, file.content_type)
+        width, height = image_details(file.file, mime)
         digest = hashlib.file_digest(file.file, "sha256").hexdigest()
         file.file.seek(0)
-        prepared.append({"storage_key": digest, "sha256": digest, "mime_type": file.content_type,
+        prepared.append({"storage_key": digest, "sha256": digest, "mime_type": mime,
                          "size_bytes": file.size, "width": width, "height": height,
                          "original_filename": (file.filename or "invoice").replace("\x00", "")[:255]})
     used = set()

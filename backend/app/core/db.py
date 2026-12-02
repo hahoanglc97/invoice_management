@@ -3,7 +3,7 @@ from sqlalchemy.engine import Engine
 
 from app.core.config import database_url
 
-SCHEMA_REVISION = "0007_operations"
+SCHEMA_REVISION = "0008_heic"
 
 
 def runtime_engine(*, worker: bool = False) -> Engine:

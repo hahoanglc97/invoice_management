@@ -68,6 +68,12 @@
 - Updated the sign-in screen, navigation, dashboard, filters, chat surfaces and grid styling. The first dashboard load includes about 78 kB of gzipped JavaScript and CSS. The explorer and its grid assets are loaded on demand.
 - TypeScript, Vite and the frontend unit suite passed. Browser viewport checks remain open because localhost binding and headless Chromium startup failed in this environment.
 
+## HEIC upload verification
+
+- Added HEIC/HEIF intake through chat, invoice bulk upload and manual attachment, with original-byte preservation, local OCR and an authenticated JPEG preview. Existing single-frame, byte and pixel limits apply. The file name is shown before upload for HEIC files.
+- Passed the PostgreSQL revision upgrade, 29 Pytest tests, the production frontend build, 2 Vitest tests and 6 Chromium workflows including a synthetic HEIC upload with a generic MIME type, local OCR and a rendered preview.
+- The isolated four-service stack used about 227 MiB total in a spot check during browser verification. Photos from an actual iPhone and destination-host load remain unmeasured.
+
 ## Mandatory cases
 
 | Case | Acceptance example |

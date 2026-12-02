@@ -36,7 +36,9 @@ Cấu hình mặc định chỉ lắng nghe trên loopback. Trên máy chủ t�
 
 ## Đọc hóa đơn từ ảnh
 
-Trong **Hóa đơn**, chọn **Tải ảnh và trích xuất**. Chọn tối đa 10 ảnh, xác nhận cách nhóm và thứ tự trang, rồi đưa ảnh vào hàng đợi. Mở hóa đơn để xem trạng thái, văn bản OCR hoặc đề xuất trích xuất. Sau khi xử lý, kiểm tra bên ảnh gốc và nhập giá trị đã xác nhận vào bản nháp. Dùng **Xử lý ảnh hóa đơn** để tạo lượt mới và giữ các kết quả trước.
+Trong **Hóa đơn**, chọn **Tải ảnh và trích xuất**. Chọn tối đa 10 ảnh JPEG, PNG, WebP hoặc HEIC/HEIF, xác nhận cách nhóm và thứ tự trang, rồi đưa ảnh vào hàng đợi. Mở hóa đơn để xem trạng thái, văn bản OCR hoặc đề xuất trích xuất. Sau khi xử lý, kiểm tra bên ảnh gốc và nhập giá trị đã xác nhận vào bản nháp. Dùng **Xử lý ảnh hóa đơn** để tạo lượt mới và giữ các kết quả trước.
+
+Có thể chọn trực tiếp ảnh HEIC từ iPhone. Mỗi ảnh tối đa 12 MiB và 20 triệu điểm ảnh. Ảnh HEIC hiện trong trình xem sau khi tải lên và tệp gốc được giữ nguyên.
 
 OCR tiếng Việt và tiếng Anh chạy trên máy chủ. Để chỉ xử lý nội bộ, đặt `OCR_MODE=ocr_only`. Trích xuất chữ qua OpenAI cần cấu hình khóa, tên mô hình, giá đầu vào/đầu ra và ngân sách trong `.env`. Mặc định ứng dụng giữ ảnh trên máy chủ. Gửi ảnh cần chế độ `allow_full_vision` và ô đồng ý ở chính lượt xử lý. Chế độ ảnh đã che dữ liệu hiện giữ ảnh nội bộ. Sau khi đổi cấu hình, tạo lại container worker.
 

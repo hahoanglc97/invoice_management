@@ -1,3 +1,4 @@
+import { invoiceImageMime } from "./invoiceImages";
 import { useCallback, useEffect, useState } from "react";
 
 export type Row = { id: string; version?: number; [key: string]: unknown };
@@ -12,7 +13,7 @@ export function useBusinessApi(csrf: string, onExpired: () => void): Api {
     if (method !== "GET") headers["X-CSRF-Token"] = csrf;
     if (version !== undefined) headers["If-Match"] = '"' + version + '"';
     if (requestKey) headers["Idempotency-Key"] = requestKey;
-    if (body && !(body instanceof FormData)) headers["Content-Type"] = body instanceof File ? body.type : "application/json";
+    if (body && !(body instanceof FormData)) headers["Content-Type"] = body instanceof File ? invoiceImageMime(body) : "application/json";
     const payload = body instanceof File || body instanceof FormData ? body : body && JSON.stringify(body);
     const response = await fetch("/api" + url, { method, headers, body: payload });
     if (response.status === 401) onExpired();

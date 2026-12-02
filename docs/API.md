@@ -6,7 +6,7 @@ Phase 1 exposes auth, health and readiness routes and publishes their schema at 
 
 Phase 2 implements catalog and manual draft mutations, paginated lists, and private evidence. Use the numeric version as a quoted ETag on invoice, item, page, unit and mapping mutations. Item, unit and mapping writes return their parent ETag. Lists use a UUID continuation token in `cursor` and a stable UUID order. Grid sorting and column visibility apply to the loaded page. The cross-invoice items endpoint defaults to the official committed scope.
 
-For a manual draft, `PUT /invoices/{id}/pages/{number}/content` accepts one raw JPEG, PNG or WebP body with the matching Content-Type. Page numbers are 1–100. `DELETE /invoices/{id}/pages/{number}` detaches that page and preserves the original. `GET /assets/{id}/content` requires an authenticated session and a current invoice page association. `DELETE /invoices/{id}` removes a draft that has no processing or completed review history and records the deletion.
+For a manual draft, `PUT /invoices/{id}/pages/{number}/content` accepts one raw JPEG, PNG, WebP or HEIC/HEIF body with the matching Content-Type. Page numbers are 1–100. `DELETE /invoices/{id}/pages/{number}` detaches that page and preserves the original. `GET /assets/{id}/content` requires an authenticated session and a current invoice page association. `DELETE /invoices/{id}` removes a draft that has no processing or completed review history and records the deletion.
 
 Phase 3 registers bulk upload, jobs, OCR results and invoice extraction history. All reads require authentication and all writes use CSRF. Processing output stays separate from purchase data.
 
@@ -46,7 +46,7 @@ Chat messages with `review_task_ids` require an explicit invoice ID and version.
 | POST /auth/logout | Empty → 204 and expire/revoke cookie |
 | GET /auth/me | → 200 owner identity, expiry and CSRF token |
 | POST /assets/upload | Multipart repeated `files` plus JSON `groups?` with file indexes and optional source crops. Optional `chat_session_id` query and multipart `text` attach them to a new chat message. Returns 202 with asset IDs, drafts, jobs and the optional chat response. Groups explicitly order pages. Ambiguous grouping returns 409 before creating a draft. |
-| GET /assets/{id}/content | → 200 authenticated image stream, correct MIME, nosniff and private caching policy |
+| GET /assets/{id}/content | → 200 authenticated image stream, correct MIME, nosniff and private caching policy. Add `?preview=true` for a JPEG rendering of HEIC originals at the decoded source dimensions. |
 | POST /chat/sessions | `{title?}` → 201 session |
 | GET /chat/sessions | → 200 session list |
 | GET /chat/sessions/{id}/messages | → 200 message list, sequence order, attachments and citations |

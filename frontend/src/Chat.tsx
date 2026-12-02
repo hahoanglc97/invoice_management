@@ -1,3 +1,4 @@
+import { invoiceImageAccept, invoiceImageMime, invoiceImagePreview, isHeic } from "./invoiceImages";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Api } from "./businessUi";
@@ -60,7 +61,7 @@ function SourceViewer({ source, close }: { source: ImageReference; close: () => 
   return <dialog ref={dialog} className="chat-viewer" onCancel={close} aria-label="Ảnh hóa đơn gốc">
     <div className="chat-viewer-header"><strong>{label}</strong><button type="button" onClick={close}>Đóng ảnh</button></div>
     <div className="chat-viewer-frame">
-      <img src={source.content_url} alt={label} onLoad={event => setSize([
+      <img src={invoiceImagePreview(source.content_url)} alt={label} onLoad={event => setSize([
         event.currentTarget.naturalWidth, event.currentTarget.naturalHeight,
       ])} />
       {size && source.bbox && <svg aria-label="Vùng nguồn" role="img" viewBox={`0 0 ${size[0]} ${size[1]}`}>
@@ -218,9 +219,9 @@ function Conversation({ api, id, changed }: { api: Api; id: string; changed: () 
 
   function addFiles(input: FileList | null) {
     if (!input?.length) return;
-    const matches = [...input].filter(file => ["image/jpeg", "image/png", "image/webp"].includes(file.type));
+    const matches = [...input].filter(file => ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"].includes(invoiceImageMime(file)));
     if (matches.length !== input.length || matches.length + files.length > 10) {
-      setError("Chỉ chọn tối đa 10 ảnh JPEG, PNG hoặc WebP.");
+      setError("Chỉ chọn tối đa 10 ảnh JPEG, PNG, WebP hoặc HEIC/HEIF.");
       return;
     }
     setScope(undefined);
@@ -349,7 +350,7 @@ function Conversation({ api, id, changed }: { api: Api; id: string; changed: () 
           <p>{current?.text || message.body}</p>
           {message.attachments.length > 0 && <div className="chat-attachments">{message.attachments.map(attachment =>
             <button type="button" key={attachment.id} onClick={() => setSource(attachment)}>
-              <img src={attachment.content_url} alt={attachment.original_filename} loading="lazy" />
+              <img src={invoiceImagePreview(attachment.content_url)} alt={attachment.original_filename} loading="lazy" />
             </button>)}</div>}
           {message.role === "assistant" && message.invoices.length > 0 && <div className="chat-invoices">
             {message.invoices.map(invoice => <section key={invoice.id} className="chat-invoice-card">
@@ -430,11 +431,11 @@ function Conversation({ api, id, changed }: { api: Api; id: string; changed: () 
       <label>Tin nhắn<textarea rows={2} maxLength={hosted && !scope && !files.length ? 1000 : 4000} value={text} disabled={busy}
         onChange={event => { setText(event.target.value); draftChanged(); }} /></label>
       <div className="chat-files">
-        <label>Chọn hoặc kéo ảnh<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={fileInput} disabled={busy} /></label>
+        <label>Chọn hoặc kéo ảnh<input type="file" accept={invoiceImageAccept} multiple onChange={fileInput} disabled={busy} /></label>
         <label>Chụp ảnh<input type="file" accept="image/*" capture="environment" onChange={fileInput} disabled={busy} /></label>
       </div>
       {files.length > 0 && <ol className="chat-previews">{files.map((file, index) => <li key={index}>
-        <Preview file={file} />{file.name}
+        {!isHeic(file) && <Preview file={file} />}{file.name}
         <button type="button" disabled={index === 0 || busy} aria-label={"Đưa ảnh " + (index + 1) + " lên"} onClick={() => {
           setFiles(previous => previous.map((entry, position) => position === index ? previous[index - 1] :
             position === index - 1 ? previous[index] : entry)); draftChanged();

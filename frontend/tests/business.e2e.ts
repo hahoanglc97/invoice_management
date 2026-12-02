@@ -47,7 +47,7 @@ test("edits a draft in the explorer and shows its private original", async ({ pa
   await inline.press("Enter");
   await expect(page.getByRole("gridcell", { name: "Dòng đã sửa", exact: true })).toBeVisible();
 
-  await page.getByLabel("Ảnh JPEG, PNG hoặc WebP").setInputFiles({
+  await page.getByLabel("Ảnh JPEG, PNG, WebP hoặc HEIC/HEIF").setInputFiles({
     name: "anonymous-fixture.png", mimeType: "image/png",
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg==", "base64"),
   });

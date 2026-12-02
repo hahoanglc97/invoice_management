@@ -1,4 +1,5 @@
 from datetime import date
+from io import BytesIO
 from tempfile import TemporaryFile
 from typing import Annotated, Literal
 from uuid import UUID
@@ -16,12 +17,23 @@ from app.invoices import review
 from app.ingestion.processing import JOBS
 from app.invoices.business_schemas import InvoiceInput, ItemInput, MappingInput, ProductInput, SupplierInput, UnitInput
 from app.core.storage import MAX_ORIGINAL_BYTES
+from app.core.images import HEIC_MIME, IMAGE_TYPES
 
 CatalogKind = Literal["products", "suppliers"]
 DraftStatus = Literal["uploaded", "processing", "needs_review", "ready", "committed", "failed", "voided"]
 Limit = Annotated[int, Query(ge=1, le=100)]
 PageNumber = Annotated[int, Path(ge=1, le=100)]
-IMAGE_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+SUPPORTED_IMAGES = "Chỉ hỗ trợ JPEG, PNG, WebP và HEIC/HEIF."
+
+
+def upload_mime(mime, filename=""):
+    if mime in (HEIC_MIME, "image/heif") or (
+        mime in (None, "", "application/octet-stream") and (filename or "").lower().endswith((".heic", ".heif"))
+    ):
+        return HEIC_MIME
+    if mime not in IMAGE_TYPES.values():
+        raise b.BusinessError(415, "unsupported_image", SUPPORTED_IMAGES)
+    return mime
 
 
 def pagination(connection, statement, key, cursor, limit):
@@ -302,9 +314,7 @@ def build_router(database, storage, require_session, require_write, image_slot):
     @router.put("/invoices/{key}/pages/{page_number}/content")
     async def attach_page(key: UUID, page_number: PageNumber, request: Request, response: Response, actor: Write):
         expected = version(request)
-        mime = request.headers.get("content-type", "")
-        if mime not in IMAGE_TYPES.values():
-            raise b.BusinessError(415, "unsupported_image", "Chỉ hỗ trợ JPEG, PNG và WebP.")
+        mime = upload_mime(request.headers.get("content-type"))
         if image_slot.locked():
             raise b.BusinessError(429, "image_slot_busy", "Đang lưu một ảnh khác. Vui lòng thử lại.")
         async with image_slot:
@@ -316,7 +326,7 @@ def build_router(database, storage, require_session, require_write, image_slot):
                         raise b.BusinessError(413, "image_too_large", "Ảnh vượt quá 12 MiB.")
                     file.write(chunk)
                 file.seek(0)
-                extension = next(extension.lower() for extension, value in IMAGE_TYPES.items() if value == mime)
+                extension = mime.removeprefix("image/")
                 parent = await run_in_threadpool(store_page, file, mime, size, f"page-{page_number}.{extension}", key,
                                                  page_number, expected, actor_context(request, actor))
         return stamp(response, parent)
@@ -335,7 +345,14 @@ def build_router(database, storage, require_session, require_write, image_slot):
         return stamp(response, parent)
 
     @router.get("/assets/{key}/content")
-    def asset_content(key: UUID):
+    async def asset_content(key: UUID, preview: bool = False):
+        asset = await run_in_threadpool(linked_asset, key)
+        if preview and asset["mime_type"] == HEIC_MIME:
+            async with image_slot:
+                return await run_in_threadpool(read_asset, asset, True)
+        return await run_in_threadpool(read_asset, asset, False)
+
+    def linked_asset(key):
         with database.connect() as connection:
             asset = b.row(connection, b.ASSETS, key)
             linked = connection.scalar(select(b.PAGES.c.id).where(b.PAGES.c.asset_id == key).limit(1))
@@ -346,8 +363,16 @@ def build_router(database, storage, require_session, require_write, image_slot):
                 """), {"asset": key})
         if not linked:
             raise b.BusinessError(404, "not_found", "Không tìm thấy ảnh hóa đơn.")
+        return asset
+
+    def read_asset(asset, preview):
         try:
             file = storage.open_original(asset["storage_key"])
+            if preview:
+                with file, Image.open(file, formats=("HEIF",)) as image, BytesIO() as output:
+                    # Preserve the decoded source coordinates used by evidence boxes.
+                    image.convert("RGB").save(output, "JPEG", quality=90)
+                    return Response(output.getvalue(), media_type="image/jpeg")
         except OSError:
             raise b.BusinessError(503, "image_unavailable", "Ảnh hóa đơn hiện không khả dụng.") from None
 

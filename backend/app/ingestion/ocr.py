@@ -16,6 +16,7 @@ from typing import Protocol
 import cv2
 import numpy as np
 from PIL import Image, ImageOps
+from app.core.images import IMAGE_TYPES
 
 MAX_EDGE = 3200
 MAX_WORDS = 3000
@@ -77,7 +78,7 @@ def deskew(gray):
 
 
 def prepare_image(storage, page, *, max_edge=MAX_EDGE, improve=True):
-    with storage.open_original(page["storage_key"]) as file, Image.open(file) as source:
+    with storage.open_original(page["storage_key"]) as file, Image.open(file, formats=tuple(IMAGE_TYPES)) as source:
         w, h = source.size
         if w * h > 20_000_000:
             raise ValueError("image exceeds pixel limit")
