@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 
 DATABASE_FILENAME = "invoices.sqlite3"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _CREATE_INVOICES = """
 CREATE TABLE invoices (
@@ -27,6 +27,43 @@ CREATE TABLE invoices (
 ) STRICT
 """
 
+_CREATE_EXTRACTION_TABLES = """
+CREATE TABLE suppliers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE products (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+) STRICT;
+CREATE TABLE product_aliases (
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE,
+    printed_key TEXT NOT NULL,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    PRIMARY KEY (supplier_id, printed_key)
+) STRICT;
+CREATE TABLE invoice_lines (
+    id INTEGER PRIMARY KEY,
+    invoice_id TEXT NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    printed_name TEXT NOT NULL DEFAULT '',
+    printed_unit TEXT NOT NULL DEFAULT '',
+    product_id INTEGER REFERENCES products(id),
+    quantity TEXT,
+    unit_price INTEGER,
+    amount INTEGER,
+    ai_json TEXT NOT NULL DEFAULT '{}',
+    UNIQUE (invoice_id, position)
+) STRICT;
+CREATE INDEX invoice_lines_by_product ON invoice_lines(product_id);
+CREATE INDEX invoices_by_supplier_date ON invoices(supplier_id, invoice_date)
+"""
+
 
 def connect_database(data_dir: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(data_dir / DATABASE_FILENAME)
@@ -45,6 +82,10 @@ def initialize_database(data_dir: Path) -> None:
             raise RuntimeError("Database schema is newer than this application")
         if version == 0:
             connection.execute(_CREATE_INVOICES)
+            connection.executescript(_CREATE_EXTRACTION_TABLES)
+            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        elif version == 1:
+            connection.executescript(_CREATE_EXTRACTION_TABLES)
             connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         connection.commit()
     finally:

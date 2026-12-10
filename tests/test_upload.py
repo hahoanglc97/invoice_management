@@ -61,7 +61,8 @@ def test_upload_accepts_decoded_jpeg_png_and_heif(app_factory, image_format, mim
         review = client.get(invoice_url)
         assert review.status_code == 200
         assert "Nháp" in review.text
-        assert "Đang chờ trích xuất" in review.text
+        assert "Trích xuất thất bại" in review.text
+        assert "Chưa cấu hình khóa API DeepSeek." in review.text
         assert f"/invoices/{invoice_id}/image" in review.text
 
         original_response = client.get(f"/invoices/{invoice_id}/original")
@@ -114,7 +115,8 @@ def test_upload_defaults_to_ai_and_can_create_empty_draft_without_ai(app_factory
         )
 
         assert default.status_code == skipped.status_code == 303
-        assert "Đang chờ trích xuất" in client.get(default.headers["location"]).text
+        assert "Trích xuất thất bại" in client.get(default.headers["location"]).text
+        assert "Chưa cấu hình khóa API DeepSeek." in client.get(default.headers["location"]).text
         skipped_review = client.get(skipped.headers["location"])
         assert "Đã tắt trích xuất AI" in skipped_review.text
         assert "Chưa có dòng hàng" in skipped_review.text
@@ -133,7 +135,7 @@ def test_invoice_list_shows_new_drafts_first(app_factory):
 
         assert listing.status_code == 200
         assert listing.text.index("new-photo.jpg") < listing.text.index("old-photo.jpg")
-        assert "Đang chờ trích xuất" in listing.text
+        assert "Trích xuất thất bại" in listing.text
         assert ">pending<" not in listing.text
 
 
@@ -187,6 +189,7 @@ def test_upload_and_image_routes_require_sign_in(app_factory):
         assert client.get("/upload", follow_redirects=False).status_code == 303
         assert client.get("/", follow_redirects=False).status_code == 303
         assert client.get("/invoices/missing", follow_redirects=False).status_code == 303
+        assert client.get("/invoices/missing/status", follow_redirects=False).status_code == 303
         assert client.get("/invoices/missing/image", follow_redirects=False).status_code == 303
         assert client.get("/invoices/missing/original", follow_redirects=False).status_code == 303
         assert client.get("/static/app.css").status_code == 200

@@ -8,6 +8,7 @@ from app.security import hash_password
 @pytest.fixture
 def app_factory(tmp_path):
     def build(**overrides):
+        extractor = overrides.pop("extractor", None)
         values = {
             "password_hash": hash_password("correct horse battery staple"),
             "secret_key": "test-secret-key-that-is-at-least-32-bytes",
@@ -17,6 +18,6 @@ def app_factory(tmp_path):
             "cookie_secure": "auto",
         }
         values.update(overrides)
-        return create_app(Settings(**values))
+        return create_app(Settings(**values), extractor=extractor)
 
     return build

@@ -11,10 +11,30 @@
       <p><a href="/">Quay lại danh sách hóa đơn</a></p>
       <h1>Hóa đơn · Nháp</h1>
       <p>{{ invoice['original_upload_name'] }}</p>
-      {% if invoice['extraction_status'] == 'pending' %}
-        <p>Đang chờ trích xuất.</p>
-      {% elif invoice['extraction_status'] == 'skipped' %}
-        <p>Đã tắt trích xuất AI.</p>
+      <p id="extraction-status" aria-live="polite">
+        {% if invoice['extraction_status'] == 'pending' %}Đang chờ trích xuất.{% endif %}
+        {% if invoice['extraction_status'] == 'running' %}Đang trích xuất…{% endif %}
+        {% if invoice['extraction_status'] == 'done' %}Đã trích xuất.{% endif %}
+        {% if invoice['extraction_status'] == 'failed' %}Trích xuất thất bại.{% endif %}
+        {% if invoice['extraction_status'] == 'skipped' %}Đã tắt trích xuất AI.{% endif %}
+      </p>
+      {% if invoice['extraction_status'] == 'failed' %}
+        <p role="alert">{{ invoice['extraction_error'] }}</p>
+        <form method="post" action="/invoices/{{ invoice['id'] }}/extract"
+              {% if invoice['extraction_json'] %}onsubmit="return confirm('Trích xuất lại có thể ghi đè thông tin hiện tại. Bạn muốn tiếp tục?')"{% endif %}>
+          {% if invoice['extraction_json'] %}
+            <label><input type="checkbox" name="confirm_overwrite" value="true" required>
+              Tôi xác nhận trích xuất lại có thể ghi đè thông tin đã sửa.</label>
+          {% endif %}
+          <button type="submit">Trích xuất lại</button>
+        </form>
+      {% elif invoice['extraction_status'] == 'done' %}
+        <form method="post" action="/invoices/{{ invoice['id'] }}/extract"
+              onsubmit="return confirm('Trích xuất lại có thể ghi đè thông tin hiện tại. Bạn muốn tiếp tục?')">
+          <label><input type="checkbox" name="confirm_overwrite" value="true" required>
+            Tôi xác nhận trích xuất lại có thể ghi đè thông tin đã sửa.</label>
+          <button type="submit">Trích xuất lại</button>
+        </form>
       {% endif %}
       <figure>
         <img src="/invoices/{{ invoice['id'] }}/image" alt="Ảnh hóa đơn">
@@ -22,8 +42,55 @@
       </figure>
       <section aria-labelledby="lines-heading">
         <h2 id="lines-heading">Dòng hàng</h2>
-        <p>Chưa có dòng hàng.</p>
+        {% if extraction %}
+          <dl>
+            <dt>Nhà cung cấp</dt><dd>{{ extraction['supplier_name'] or '—' }}{% if invoice['supplier_id'] %} <small>Khớp nhà cung cấp đã có</small>{% endif %}</dd>
+            <dt>Số hóa đơn</dt><dd>{{ extraction['invoice_number'] or '—' }}</dd>
+            <dt>Ngày hóa đơn</dt><dd>{{ extraction['invoice_date'] or '—' }}</dd>
+            <dt>Tổng in trên hóa đơn</dt><dd>{{ extraction['total'] if extraction['total'] is not none else '—' }}</dd>
+          </dl>
+        {% endif %}
+        {% if lines %}
+          <ol>
+            {% for line in lines %}
+              <li>
+                {{ line['printed_name'] or 'Chưa đọc được tên hàng' }}
+                {% if line['printed_unit'] %}· {{ line['printed_unit'] }}{% endif %}
+                {% if line['quantity'] %}· {{ line['quantity'] }}{% endif %}
+                {% if line['amount'] is not none %}· {{ line['amount'] }} đ{% endif %}
+                {% if line['product_name'] %}<span>· Sản phẩm gợi ý: {{ line['product_name'] }}</span>{% endif %}
+              </li>
+            {% endfor %}
+          </ol>
+        {% elif invoice['extraction_status'] == 'skipped' %}
+          <p>Chưa có dòng hàng.</p>
+        {% elif invoice['extraction_status'] == 'done' %}
+          <p>Không đọc được dòng hàng nào.</p>
+        {% else %}
+          <p>Chưa có dòng hàng.</p>
+        {% endif %}
       </section>
     </main>
+    {% if invoice['extraction_status'] in ['pending', 'running'] %}
+      <script>
+        const statusPath = "/invoices/{{ invoice['id'] }}/status";
+        const statusLabel = document.getElementById("extraction-status");
+        const poll = async () => {
+          try {
+            const response = await fetch(statusPath, { headers: { Accept: "application/json" } });
+            if (!response.ok) return;
+            const extraction = await response.json();
+            if (extraction.status === "done" || extraction.status === "failed") {
+              window.location.reload();
+              return;
+            }
+            statusLabel.textContent = extraction.status === "running" ? "Đang trích xuất…" : "Đang chờ trích xuất.";
+          } catch (_error) {
+            // Keep polling; a temporary connection failure does not end extraction.
+          }
+        };
+        window.setInterval(poll, 2500);
+      </script>
+    {% endif %}
   </body>
 </html>

@@ -5,15 +5,26 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.config import Settings
+from app.extractor import DeepSeekExtractor, Extractor
 from app.database import initialize_database
 from app.images import InvalidInvoiceImage, InvoiceImageTooLarge, render_invoice_images
-from app.invoices import asset_path, create_draft, find_invoice, list_invoices
+from app.invoices import (
+    asset_path,
+    create_draft,
+    extraction_status,
+    find_invoice,
+    list_invoices,
+    recover_interrupted_extractions,
+    review_data,
+    run_extraction,
+    start_extraction,
+)
 from app.security import issue_session, valid_session, verify_password
 
 SESSION_COOKIE = "invoice_session"
@@ -27,7 +38,7 @@ class LoginAttempt:
     locked_until: float = 0
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, extractor: Extractor | None = None) -> FastAPI:
     configured = settings or Settings.from_env()
     attempts: dict[str, LoginAttempt] = {}
     attempts_lock = threading.Lock()
@@ -36,10 +47,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         initialize_database(configured.data_dir)
+        recover_interrupted_extractions(configured)
         yield
 
     app = FastAPI(lifespan=lifespan)
     app.state.settings = configured
+    app.state.extractor = extractor or DeepSeekExtractor(
+        configured.deepseek_api_key, configured.deepseek_base_url, configured.deepseek_model
+    )
     app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
     @app.middleware("http")
@@ -143,6 +158,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/upload", response_class=HTMLResponse)
     async def upload_invoice(
         request: Request,
+        background_tasks: BackgroundTasks,
         file: UploadFile | None = File(None),
         send_to_ai: str = Form("true"),
     ):
@@ -176,14 +192,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ai_jpeg=ai_jpeg,
             send_to_ai=send_to_ai == "true",
         )
+        if send_to_ai == "true" and start_extraction(configured, invoice_id):
+            background_tasks.add_task(run_extraction, configured, app.state.extractor, invoice_id)
         return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
 
     @app.get("/invoices/{invoice_id}", response_class=HTMLResponse)
     async def review_shell(request: Request, invoice_id: str):
+        data = review_data(configured, invoice_id)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
+        return templates.TemplateResponse(request, "review.html", data)
+
+    @app.get("/invoices/{invoice_id}/status")
+    async def invoice_extraction_status(invoice_id: str):
+        status = extraction_status(configured, invoice_id)
+        if status is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
+        return status
+
+    @app.post("/invoices/{invoice_id}/extract")
+    async def retry_extraction(
+        invoice_id: str,
+        background_tasks: BackgroundTasks,
+        confirm_overwrite: bool = Form(False),
+    ):
         invoice = find_invoice(configured, invoice_id)
         if invoice is None:
             raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
-        return templates.TemplateResponse(request, "review.html", {"invoice": invoice})
+        if invoice["status"] != "draft":
+            raise HTTPException(status_code=409, detail="Chỉ có thể trích xuất lại nháp.")
+        if invoice["extraction_json"] and not confirm_overwrite:
+            raise HTTPException(status_code=409, detail="Cần xác nhận trước khi ghi đè dữ liệu nháp.")
+        if not start_extraction(configured, invoice_id, retry=True):
+            raise HTTPException(status_code=409, detail="Hóa đơn chưa thể trích xuất lại.")
+        background_tasks.add_task(run_extraction, configured, app.state.extractor, invoice_id)
+        return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
 
     @app.get("/invoices/{invoice_id}/image")
     async def invoice_image(invoice_id: str):

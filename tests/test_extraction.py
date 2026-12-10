@@ -1,0 +1,325 @@
+import json
+from contextlib import contextmanager
+from io import BytesIO
+
+from fastapi.testclient import TestClient
+from PIL import Image
+import pytest
+
+from app.database import connect_database
+from app.main import create_app
+
+
+class FakeExtractor:
+    def __init__(self, results):
+        self.results = list(results)
+        self.calls = []
+
+    def extract(self, jpeg_bytes):
+        self.calls.append(jpeg_bytes)
+        result = self.results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+@contextmanager
+def authenticated_client(app_factory, extractor, **overrides):
+    app = app_factory(extractor=extractor, **overrides)
+    with TestClient(app) as client:
+        response = client.post(
+            "/login", data={"password": "correct horse battery staple"}, follow_redirects=False
+        )
+        assert response.status_code == 303
+        yield app, client
+
+
+def make_image():
+    output = BytesIO()
+    Image.new("RGB", (32, 24), "white").save(output, format="JPEG")
+    return output.getvalue()
+
+
+def extracted_values():
+    return {
+        "supplier_name": "Nhà cung cấp A",
+        "invoice_number": "HD-123",
+        "invoice_date": "2026-12-10",
+        "total": 125000,
+        "lines": [
+            {
+                "name": "Mì gói",
+                "unit": "thùng",
+                "quantity": "2",
+                "unit_price": 62500,
+                "amount": 125000,
+            }
+        ],
+    }
+
+
+def test_upload_runs_fake_extractor_prefills_review_and_exposes_poll_status(app_factory):
+    extractor = FakeExtractor([(extracted_values(), "secret raw response")])
+    with authenticated_client(app_factory, extractor) as (_app, client):
+        response = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_url = response.headers["location"]
+        invoice_id = invoice_url.rsplit("/", 1)[-1]
+
+        status = client.get(f"/invoices/{invoice_id}/status")
+        review = client.get(invoice_url)
+
+        assert status.json() == {"status": "done", "error": None}
+        assert "Nhà cung cấp A" in review.text
+        assert "HD-123" in review.text
+        assert "Mì gói" in review.text
+        assert "provider raw text" not in review.text
+        assert "secret raw response" not in review.text
+        assert len(extractor.calls) == 1
+
+
+def test_failed_extraction_is_visible_and_retryable(app_factory):
+    from app.extractor import ExtractionError
+
+    extractor = FakeExtractor([
+        ExtractionError("Không thể kết nối dịch vụ trích xuất."),
+        (extracted_values(), "raw"),
+    ])
+    with authenticated_client(app_factory, extractor) as (_app, client):
+        response = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_url = response.headers["location"]
+        invoice_id = invoice_url.rsplit("/", 1)[-1]
+        failed = client.get(invoice_url)
+        assert "Không thể kết nối dịch vụ trích xuất." in failed.text
+        assert "Trích xuất lại" in failed.text
+
+        retried = client.post(f"/invoices/{invoice_id}/extract", follow_redirects=False)
+
+        assert retried.status_code == 303
+        assert client.get(f"/invoices/{invoice_id}/status").json()["status"] == "done"
+        assert len(extractor.calls) == 2
+
+
+def test_ai_opt_out_does_not_call_extractor(app_factory):
+    extractor = FakeExtractor([])
+    with authenticated_client(app_factory, extractor) as (_app, client):
+        response = client.post(
+            "/upload",
+            data={"send_to_ai": "false"},
+            files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_id = response.headers["location"].rsplit("/", 1)[-1]
+
+        assert client.get(f"/invoices/{invoice_id}/status").json()["status"] == "skipped"
+        assert extractor.calls == []
+
+
+def test_matching_supplier_and_supplier_scoped_product_alias_prefill(app_factory):
+    extractor = FakeExtractor([(extracted_values(), "raw")])
+    with authenticated_client(app_factory, extractor) as (app, client):
+        connection = connect_database(app.state.settings.data_dir)
+        try:
+            connection.execute(
+                "INSERT INTO suppliers(name, name_key, created_at) VALUES (?, ?, ?)",
+                ("Nhà cung cấp A", "nhà cung cấp a", "2026-12-10T00:00:00+00:00"),
+            )
+            connection.execute(
+                "INSERT INTO products(name, unit, name_key, created_at) VALUES (?, ?, ?, ?)",
+                ("Mì Gói 3 Miền", "thùng", "mì gói 3 miền thùng", "2026-12-10T00:00:00+00:00"),
+            )
+            connection.execute(
+                """INSERT INTO product_aliases(supplier_id, printed_key, product_id)
+                   SELECT suppliers.id, ?, products.id FROM suppliers, products""",
+                ("mì gói",),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        response = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        review = client.get(response.headers["location"])
+
+        assert "Khớp nhà cung cấp đã có" in review.text
+        assert "Sản phẩm gợi ý: Mì Gói 3 Miền" in review.text
+
+
+def test_retry_after_success_requires_explicit_overwrite_confirmation(app_factory):
+    extractor = FakeExtractor([
+        (extracted_values(), "raw one"),
+        (extracted_values(), "raw two"),
+    ])
+    with authenticated_client(app_factory, extractor) as (_app, client):
+        response = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_id = response.headers["location"].rsplit("/", 1)[-1]
+
+        rejected = client.post(f"/invoices/{invoice_id}/extract", follow_redirects=False)
+        accepted = client.post(
+            f"/invoices/{invoice_id}/extract",
+            data={"confirm_overwrite": "true"},
+            follow_redirects=False,
+        )
+
+        assert rejected.status_code == 409
+        assert accepted.status_code == 303
+        assert len(extractor.calls) == 2
+
+
+@pytest.mark.parametrize("interrupted_status", ("pending", "running"))
+def test_startup_marks_interrupted_extraction_failed_and_retryable(app_factory, interrupted_status):
+    extractor = FakeExtractor([])
+    with authenticated_client(app_factory, extractor) as (app, client):
+        response = client.post(
+            "/upload",
+            data={"send_to_ai": "false"},
+            files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_id = response.headers["location"].rsplit("/", 1)[-1]
+        connection = connect_database(app.state.settings.data_dir)
+        try:
+            connection.execute(
+                "UPDATE invoices SET extraction_status = ? WHERE id = ?",
+                (interrupted_status, invoice_id),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        settings = app.state.settings
+
+    restarted = create_app(settings, extractor=extractor)
+    with TestClient(restarted) as client:
+        client.post("/login", data={"password": "correct horse battery staple"})
+        status = client.get(f"/invoices/{invoice_id}/status")
+        review = client.get(f"/invoices/{invoice_id}")
+
+        assert status.json()["status"] == "failed"
+        assert "Bị gián đoạn" in status.json()["error"]
+        assert "Trích xuất lại" in review.text
+
+
+def test_deepseek_adapter_sends_image_json_mode_and_normalizes_bad_fields():
+    from app.extractor import DeepSeekExtractor
+
+    class Completion:
+        def create(self, **kwargs):
+            self.kwargs = kwargs
+            return type("Response", (), {
+                "choices": [type("Choice", (), {
+                    "message": type("Message", (), {
+                        "content": json.dumps({
+                            "supplier_name": 17,
+                            "invoice_number": " X-1 ",
+                            "invoice_date": "not a date",
+                            "total": "unknown",
+                            "lines": [
+                                {"name": "Gạo", "unit": 8, "quantity": "1,5", "unit_price": "bad", "amount": 0},
+                                {"name": None, "amount": None},
+                            ],
+                        })
+                    })
+                })]
+            })()
+
+    raw_response = json.dumps({
+        "supplier_name": 17,
+        "invoice_number": " X-1 ",
+        "invoice_date": "not a date",
+        "total": "unknown",
+        "lines": [
+            {"name": "Gạo", "unit": 8, "quantity": "1,5", "unit_price": "bad", "amount": 0},
+            {"name": None, "amount": None},
+        ],
+    })
+    completion = Completion()
+    client = type("Client", (), {
+        "chat": type("Chat", (), {
+            "completions": completion
+        })()
+    })()
+    extractor = DeepSeekExtractor("test-key", "https://example.test", "test-model", client=client)
+
+    result, raw_text = extractor.extract(b"jpeg bytes")
+
+    assert result.supplier_name is None
+    assert result.invoice_number == "X-1"
+    assert result.invoice_date is None
+    assert result.total is None
+    assert len(result.lines) == 1
+    assert result.lines[0].name == "Gạo"
+    assert result.lines[0].unit is None
+    assert result.lines[0].quantity == "1.5"
+    assert result.lines[0].unit_price is None
+    assert raw_text == raw_response
+    assert completion.kwargs["model"] == "test-model"
+    assert completion.kwargs["response_format"] == {"type": "json_object"}
+    assert completion.kwargs["temperature"] == 0
+    assert completion.kwargs["messages"][1]["content"][1]["image_url"]["url"].startswith(
+        "data:image/jpeg;base64,"
+    )
+
+
+def test_deepseek_adapter_configures_one_retry_and_120_second_timeout(monkeypatch):
+    import app.extractor as extractor_module
+
+    created = {}
+
+    class Completion:
+        def create(self, **_kwargs):
+            return type("Response", (), {
+                "choices": [type("Choice", (), {
+                    "message": type("Message", (), {"content": '{"lines": []}'})()
+                })()]
+            })()
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            created.update(kwargs)
+            self.chat = type("Chat", (), {
+                "completions": type("Completions", (), {"create": Completion().create})()
+            })()
+
+    monkeypatch.setattr(extractor_module, "OpenAI", FakeClient)
+    extractor_module.DeepSeekExtractor(
+        "test-key", "https://example.test/v1", "test-model"
+    ).extract(b"image")
+
+    assert created["api_key"] == "test-key"
+    assert created["base_url"] == "https://example.test/v1"
+    assert created["timeout"] == 120
+    assert created["max_retries"] == 1
+
+
+def test_malformed_provider_json_becomes_retryable_extraction_failure(app_factory):
+    from app.extractor import DeepSeekExtractor, ExtractionError
+
+    class Completion:
+        def create(self, **_kwargs):
+            return type("Response", (), {
+                "choices": [type("Choice", (), {
+                    "message": type("Message", (), {"content": "not json"})()
+                })()]
+            })()
+
+    client = type("Client", (), {
+        "chat": type("Chat", (), {"completions": type("Completions", (), {"create": Completion().create})()})()
+    })()
+    extractor = DeepSeekExtractor("test-key", "https://example.test", "test-model", client=client)
+
+    try:
+        extractor.extract(b"jpeg bytes")
+    except ExtractionError as error:
+        assert "không hợp lệ" in str(error).lower()
+    else:
+        raise AssertionError("malformed provider JSON must fail extraction")
