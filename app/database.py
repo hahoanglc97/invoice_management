@@ -16,6 +16,5 @@ def initialize_database(data_dir: Path) -> None:
     connection = connect_database(data_dir)
     try:
         connection.execute("PRAGMA journal_mode = WAL")
-        connection.execute("PRAGMA user_version")
     finally:
         connection.close()
