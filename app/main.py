@@ -5,12 +5,15 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.config import Settings
 from app.database import initialize_database
+from app.images import InvalidInvoiceImage, InvoiceImageTooLarge, render_invoice_images
+from app.invoices import asset_path, create_draft, find_invoice, list_invoices
 from app.security import issue_session, valid_session, verify_password
 
 SESSION_COOKIE = "invoice_session"
@@ -37,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(lifespan=lifespan)
     app.state.settings = configured
+    app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
     @app.middleware("http")
     async def require_session(request: Request, call_next):
@@ -122,7 +126,84 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     async def home(request: Request):
-        return templates.TemplateResponse(request, "home.html", {})
+        invoices = list_invoices(configured)
+        return templates.TemplateResponse(
+            request,
+            "home.html",
+            {
+                "drafts": [invoice for invoice in invoices if invoice["status"] == "draft"],
+                "committed": [invoice for invoice in invoices if invoice["status"] == "committed"],
+            },
+        )
+
+    @app.get("/upload", response_class=HTMLResponse)
+    async def upload_page(request: Request):
+        return templates.TemplateResponse(request, "upload.html", {"error": ""})
+
+    @app.post("/upload", response_class=HTMLResponse)
+    async def upload_invoice(
+        request: Request,
+        file: UploadFile | None = File(None),
+        send_to_ai: str = Form("true"),
+    ):
+        if file is None:
+            return _upload_error(request, templates, "Vui lòng chọn ảnh hóa đơn.", 400)
+        if send_to_ai not in {"true", "false"}:
+            return _upload_error(request, templates, "Lựa chọn trích xuất AI không hợp lệ.", 400)
+        max_bytes = configured.max_upload_mb * 1024 * 1024
+        original = await file.read(max_bytes + 1)
+        if len(original) > max_bytes:
+            return _upload_error(
+                request,
+                templates,
+                f"Ảnh vượt quá giới hạn {configured.max_upload_mb} MB.",
+                413,
+            )
+        try:
+            display_jpeg, ai_jpeg, mime_type = render_invoice_images(original)
+        except InvoiceImageTooLarge:
+            return _upload_error(request, templates, "Ảnh có độ phân giải quá lớn.", 400)
+        except InvalidInvoiceImage as error:
+            message = str(error) or "Tệp tải lên không phải ảnh JPEG, PNG hoặc HEIC/HEIF hợp lệ."
+            return _upload_error(request, templates, message, 400)
+
+        invoice_id = create_draft(
+            configured,
+            original=original,
+            original_name=file.filename,
+            mime_type=mime_type,
+            display_jpeg=display_jpeg,
+            ai_jpeg=ai_jpeg,
+            send_to_ai=send_to_ai == "true",
+        )
+        return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
+
+    @app.get("/invoices/{invoice_id}", response_class=HTMLResponse)
+    async def review_shell(request: Request, invoice_id: str):
+        invoice = find_invoice(configured, invoice_id)
+        if invoice is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
+        return templates.TemplateResponse(request, "review.html", {"invoice": invoice})
+
+    @app.get("/invoices/{invoice_id}/image")
+    async def invoice_image(invoice_id: str):
+        return _invoice_file(configured, invoice_id, "display")
+
+    @app.get("/invoices/{invoice_id}/original")
+    async def invoice_original(invoice_id: str):
+        invoice = find_invoice(configured, invoice_id)
+        if invoice is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
+        path = asset_path(configured, invoice, "original")
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Không tìm thấy ảnh gốc.")
+        return FileResponse(
+            path,
+            media_type=invoice["image_mime_type"],
+            filename=invoice["original_upload_name"],
+            content_disposition_type="attachment",
+            headers={"Cache-Control": "private, no-store"},
+        )
 
     return app
 
@@ -148,6 +229,29 @@ def _client_address(request: Request, bind: str) -> str:
     except ValueError:
         pass
     return request.client.host if request.client else "unknown"
+
+
+def _upload_error(request: Request, templates: Jinja2Templates, message: str, status_code: int):
+    return templates.TemplateResponse(
+        request,
+        "upload.html",
+        {"error": message},
+        status_code=status_code,
+    )
+
+
+def _invoice_file(settings: Settings, invoice_id: str, asset_name: str) -> FileResponse:
+    invoice = find_invoice(settings, invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
+    path = asset_path(settings, invoice, asset_name)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Không tìm thấy ảnh hóa đơn.")
+    return FileResponse(
+        path,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 app = create_app()

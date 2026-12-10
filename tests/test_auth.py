@@ -23,27 +23,26 @@ def test_health_is_public_and_application_pages_require_a_session(app_factory):
 
 
 def test_login_sets_signed_thirty_day_http_only_cookie_and_logout_clears_it(app_factory):
-    client = TestClient(app_factory())
+    with TestClient(app_factory()) as client:
+        response = client.post(
+            "/login",
+            data={"password": "correct horse battery staple"},
+            follow_redirects=False,
+        )
 
-    response = client.post(
-        "/login",
-        data={"password": "correct horse battery staple"},
-        follow_redirects=False,
-    )
+        assert response.status_code == 303
+        assert response.headers["location"] == "/"
+        cookie = response.headers["set-cookie"].lower()
+        assert "httponly" in cookie
+        assert "samesite=lax" in cookie
+        assert "max-age=2592000" in cookie
+        assert "secure" not in cookie
+        assert client.get("/").status_code == 200
 
-    assert response.status_code == 303
-    assert response.headers["location"] == "/"
-    cookie = response.headers["set-cookie"].lower()
-    assert "httponly" in cookie
-    assert "samesite=lax" in cookie
-    assert "max-age=2592000" in cookie
-    assert "secure" not in cookie
-    assert client.get("/").status_code == 200
-
-    logout = client.post("/logout", follow_redirects=False)
-    assert logout.status_code == 303
-    assert "max-age=0" in logout.headers["set-cookie"].lower()
-    assert client.get("/", follow_redirects=False).status_code == 303
+        logout = client.post("/logout", follow_redirects=False)
+        assert logout.status_code == 303
+        assert "max-age=0" in logout.headers["set-cookie"].lower()
+        assert client.get("/", follow_redirects=False).status_code == 303
 
 
 def test_wrong_password_is_rejected_then_fifth_failure_locks_client(app_factory, monkeypatch):

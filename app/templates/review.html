@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/app.css">
+    <title>Nháp · Sổ hóa đơn</title>
+  </head>
+  <body>
+    <main>
+      <p><a href="/">Quay lại danh sách hóa đơn</a></p>
+      <h1>Hóa đơn · Nháp</h1>
+      <p>{{ invoice['original_upload_name'] }}</p>
+      {% if invoice['extraction_status'] == 'pending' %}
+        <p>Đang chờ trích xuất.</p>
+      {% elif invoice['extraction_status'] == 'skipped' %}
+        <p>Đã tắt trích xuất AI.</p>
+      {% endif %}
+      <figure>
+        <img src="/invoices/{{ invoice['id'] }}/image" alt="Ảnh hóa đơn">
+        <figcaption><a href="/invoices/{{ invoice['id'] }}/original">Tải ảnh gốc</a></figcaption>
+      </figure>
+      <section aria-labelledby="lines-heading">
+        <h2 id="lines-heading">Dòng hàng</h2>
+        <p>Chưa có dòng hàng.</p>
+      </section>
+    </main>
+  </body>
+</html>

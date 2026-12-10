@@ -3,12 +3,47 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/app.css">
     <title>Sổ hóa đơn</title>
   </head>
   <body>
     <main>
       <h1>Sổ hóa đơn</h1>
-      <p>Chưa có hóa đơn.</p>
+      <p><a href="/upload">Tải ảnh hóa đơn</a></p>
+      <section aria-labelledby="drafts-heading">
+        <h2 id="drafts-heading">Nháp</h2>
+        {% if drafts %}
+          <ul>
+            {% for invoice in drafts %}
+              <li>
+                <a href="/invoices/{{ invoice['id'] }}">{{ invoice['original_upload_name'] }}</a>
+                {% set status_labels = {
+                  'pending': 'Đang chờ trích xuất',
+                  'running': 'Đang trích xuất',
+                  'done': 'Đã trích xuất',
+                  'failed': 'Trích xuất thất bại',
+                  'skipped': 'Đã tắt trích xuất AI'
+                } %}
+                <span>· {{ status_labels[invoice['extraction_status']] }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p>Chưa có nháp.</p>
+        {% endif %}
+      </section>
+      <section aria-labelledby="committed-heading">
+        <h2 id="committed-heading">Hóa đơn đã ghi nhận</h2>
+        {% if committed %}
+          <ul>
+            {% for invoice in committed %}
+              <li><a href="/invoices/{{ invoice['id'] }}">{{ invoice['original_upload_name'] }}</a></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p>Chưa có hóa đơn đã ghi nhận.</p>
+        {% endif %}
+      </section>
       <form method="post" action="/logout"><button type="submit">Đăng xuất</button></form>
     </main>
   </body>
