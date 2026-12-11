@@ -4,12 +4,12 @@ from app.security import hash_password
 
 
 def main() -> None:
-    first = getpass("Mật khẩu: ")
-    second = getpass("Nhập lại mật khẩu: ")
+    first = getpass("Password: ")
+    second = getpass("Confirm password: ")
     if not first:
-        raise SystemExit("Mật khẩu không được để trống.")
+        raise SystemExit("Password cannot be empty.")
     if first != second:
-        raise SystemExit("Hai mật khẩu không khớp.")
+        raise SystemExit("Passwords do not match.")
     print(f"APP_PASSWORD_HASH={hash_password(first)}")
 
 
