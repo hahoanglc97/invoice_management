@@ -62,7 +62,7 @@
           options.append(button);
         }
         options.hidden = matches.length === 0;
-        createButton.hidden = matches.some((item) => item.label.toLocaleLowerCase().startsWith(input.value.trim().toLocaleLowerCase()));
+        createButton.hidden = matches.some((item) => item.label.toLocaleLowerCase() === input.value.trim().toLocaleLowerCase());
       }, 140);
     });
 
