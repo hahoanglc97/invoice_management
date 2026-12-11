@@ -738,3 +738,16 @@ input[inputmode=numeric], input[inputmode=decimal], .line-total { text-align: ri
  #review-form, .committed-header, .committed-lines { padding: 16px; }
  .form-actions { flex-wrap: wrap; }
 }
+
+.lines-page { max-width: 1280px; }
+.line-filters { padding: 24px; border: 1px solid var(--border); border-radius: 8px; background: var(--paper); }
+.line-report-total { text-align: right; font-size: 20px; font-variant-numeric: tabular-nums; padding: 16px 0; }
+.line-table-scroll { background: var(--paper); border: 1px solid var(--border); border-radius: 8px; }
+.lines-table td, .lines-table th { padding: 14px 16px; }
+.lines-table tbody tr:hover td { background-color: #edf4f3; }
+.lines-table :is(td, th):is(:nth-child(6), :nth-child(8), :nth-child(9)) { text-align: right; font-variant-numeric: tabular-nums; }
+.lines-table .sort-column { color: var(--ink); background: transparent; }
+@media (max-width: 900px) {
+ .line-filters { padding: 16px; }
+ .lines-page .page-heading h1 { font-size: 28px; }
+}

@@ -7,9 +7,10 @@
     <title>Dòng hàng đã ghi nhận · Sổ hóa đơn</title>
   </head>
   <body>
+    {% include "navigation.html" %}
     <main class="lines-page">
       <p><a href="/">Quay lại danh sách hóa đơn</a></p>
-      <h1>Dòng hàng đã ghi nhận</h1>
+      <div class="page-heading"><h1>Dòng hàng đã ghi nhận</h1><a class="button" href="/lines.xlsx?{{ export_query }}">Tải Excel (.xlsx)</a></div>
       <form class="line-filters" method="get" action="/lines">
         <div class="field">
           <label for="filter-from">Từ ngày</label>
@@ -46,7 +47,7 @@
       <nav class="line-periods" aria-label="Khoảng thời gian">
         <a href="{{ this_month_url }}">Tháng này</a>
         <a href="{{ previous_month_url }}">Tháng trước</a>
-        <a href="/lines.xlsx?{{ export_query }}">Tải Excel (.xlsx)</a>
+
       </nav>
       <p class="line-report-total">Tổng thành tiền: <strong>{{ total|money }} đ</strong></p>
       <div class="line-table-scroll">
