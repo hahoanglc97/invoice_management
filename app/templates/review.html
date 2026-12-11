@@ -39,8 +39,8 @@
 
         <div class="review-form-column">
           <p id="extraction-status" aria-live="polite">
-            {% if invoice['extraction_status'] == 'pending' %}Đang chờ trích xuất.{% endif %}
-            {% if invoice['extraction_status'] == 'running' %}Đang trích xuất…{% endif %}
+            {% if invoice['extraction_status'] == 'pending' %}Đang chờ trích xuất. Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
+            {% if invoice['extraction_status'] == 'running' %}Đang trích xuất… Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
             {% if invoice['extraction_status'] == 'done' %}Đã trích xuất. Kiểm tra thông tin trước khi ghi nhận.{% endif %}
             {% if invoice['extraction_status'] == 'failed' %}Trích xuất thất bại.{% endif %}
             {% if invoice['extraction_status'] == 'skipped' %}Đã tắt trích xuất AI. Nhập thông tin hóa đơn.{% endif %}
@@ -72,7 +72,8 @@
             </aside>
           {% endif %}
 
-          {% if invoice['status'] == 'draft' %}
+          {% set extracting = invoice['extraction_status'] in ['pending', 'running'] %}
+          {% if invoice['status'] == 'draft' and not extracting %}
             <form method="post" action="/invoices/{{ invoice['id'] }}" id="review-form">
               {% if errors.get('invoice') %}<p role="alert">{{ errors['invoice'] }}</p>{% endif %}
               <input type="hidden" name="supplier_id" id="supplier-id" value="{{ form['supplier_id'] }}">
@@ -176,7 +177,7 @@
                 <button type="submit" name="action" value="commit">Ghi nhận</button>
               </div>
             </form>
-          {% else %}
+          {% elif invoice['status'] == 'committed' %}
             <dl class="committed-header">
               <dt>Nhà cung cấp</dt><dd>{{ form['supplier_text'] }}</dd>
               <dt>Số hóa đơn</dt><dd>{{ form['number'] or '—' }}</dd>
@@ -219,7 +220,7 @@
         <button type="button" class="button-secondary" data-zoom-reset>Đặt lại</button>
       </div>
     </dialog>
-    {% if invoice['extraction_status'] in ['pending', 'running'] %}
+    {% if extracting %}
       <script>
         const statusPath = "/invoices/{{ invoice['id'] }}/status";
         window.setInterval(async () => {

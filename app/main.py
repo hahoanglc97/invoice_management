@@ -22,7 +22,6 @@ from app.database import initialize_database
 from app.images import InvalidInvoiceImage, InvoiceImageTooLarge, render_invoice_images
 from app.invoices import (
     asset_path,
-    commit_draft,
     create_draft,
     delete_invoice,
     create_product,
@@ -276,19 +275,18 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
             raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
         if invoice["status"] != "draft":
             raise HTTPException(status_code=409, detail="Chỉ có thể sửa nháp.")
+        if invoice["extraction_status"] in {"pending", "running"}:
+            raise HTTPException(status_code=409, detail="Hãy chờ trích xuất xong trước khi sửa nháp.")
         form_data = await request.form()
         action = form_data.get("action", "save")
         if action not in {"save", "commit"}:
             raise HTTPException(status_code=400, detail="Thao tác không hợp lệ.")
         values, errors = parse_review_form(form_data)
         if not errors:
-            if not save_draft(configured, invoice_id, values):
-                raise HTTPException(status_code=409, detail="Nháp không còn tồn tại.")
-            if action == "commit":
-                errors = commit_draft(configured, invoice_id)
-                if not errors:
-                    return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
-            else:
+            errors = save_draft(configured, invoice_id, values, commit=action == "commit")
+            if errors is None:
+                raise HTTPException(status_code=409, detail="Trạng thái hóa đơn đã thay đổi. Hãy tải lại trang.")
+            if not errors:
                 return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
         data = submitted_review_data(configured, invoice_id, values, errors)
         return templates.TemplateResponse(request, "review.html", data, status_code=422)

@@ -443,23 +443,21 @@ def parse_review_form(form_data) -> tuple[dict, dict]:
     return values, errors
 
 
-def save_draft(settings: Settings, invoice_id: str, values: dict) -> bool:
+def save_draft(settings: Settings, invoice_id: str, values: dict, *, commit: bool) -> dict | None:
+    """Save and optionally commit in one transaction. Return None for a conflicting state."""
     connection = connect_database(settings.data_dir)
     try:
         connection.execute("BEGIN IMMEDIATE")
-        current = connection.execute(
-            "SELECT status FROM invoices WHERE id = ?", (invoice_id,)
-        ).fetchone()
-        if current is None or current["status"] != "draft":
-            connection.rollback()
-            return False
         supplier_id = _existing_id(connection, "suppliers", values["supplier_id"])
-        connection.execute(
+        updated = connection.execute(
             """UPDATE invoices SET supplier_id = ?, supplier_text = ?, number = ?, invoice_date = ?,
-               printed_total = ?, note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?""",
+               printed_total = ?, note = ?, updated_at = CURRENT_TIMESTAMP
+               WHERE id = ? AND status = 'draft' AND extraction_status NOT IN ('pending', 'running')""",
             (supplier_id, values["supplier_text"], values["number"], values["invoice_date"] or None,
              values["printed_total_value"], values["note"], invoice_id),
         )
+        if updated.rowcount != 1:
+            return None
         connection.execute("DELETE FROM invoice_lines WHERE invoice_id = ?", (invoice_id,))
         for index, line in enumerate(values["lines"]):
             if not any(line[key] for key in ("printed_name", "printed_unit", "product_id", "product_text", "quantity", "unit_price", "amount")):
@@ -474,8 +472,9 @@ def save_draft(settings: Settings, invoice_id: str, values: dict) -> bool:
                  line["product_text"], line["quantity_value"], line["unit_price_value"],
                  line["amount_value"], line.get("ai_json", "{}")),
             )
+        errors = _commit_saved_draft(connection, invoice_id) if commit else {}
         connection.commit()
-        return True
+        return errors
     except Exception:
         connection.rollback()
         raise
@@ -483,60 +482,47 @@ def save_draft(settings: Settings, invoice_id: str, values: dict) -> bool:
         connection.close()
 
 
-def commit_draft(settings: Settings, invoice_id: str) -> dict:
-    connection = connect_database(settings.data_dir)
+def _commit_saved_draft(connection: sqlite3.Connection, invoice_id: str) -> dict:
     errors = {}
-    try:
-        connection.execute("BEGIN IMMEDIATE")
-        invoice = connection.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
-        if invoice is None or invoice["status"] != "draft":
-            connection.rollback()
-            return {"invoice": "Chỉ có thể ghi nhận nháp."}
-        if not invoice["supplier_id"]:
-            errors["supplier_id"] = "Chọn nhà cung cấp."
-        if not invoice["invoice_date"]:
-            errors["invoice_date"] = "Nhập ngày hóa đơn."
-        lines = connection.execute(
-            "SELECT * FROM invoice_lines WHERE invoice_id = ? ORDER BY position", (invoice_id,)
-        ).fetchall()
-        if not lines:
-            errors["lines"] = "Thêm ít nhất một dòng hàng."
-        for index, line in enumerate(lines):
-            if not line["product_id"]:
-                errors[f"lines.{index}.product_id"] = "Chọn sản phẩm."
-            if line["quantity"] is None:
-                errors[f"lines.{index}.quantity"] = "Nhập số lượng."
-            if line["amount"] is None and line["quantity"] is not None and line["unit_price"] is not None:
-                try:
-                    amount = calculate_amount(line["quantity"], line["unit_price"])
-                except ValueError as error:
-                    errors[f"lines.{index}.amount"] = str(error)
-                else:
-                    connection.execute("UPDATE invoice_lines SET amount = ? WHERE id = ?", (amount, line["id"]))
-            if line["amount"] is None and (line["quantity"] is None or line["unit_price"] is None):
-                errors[f"lines.{index}.amount"] = "Nhập thành tiền hoặc đủ số lượng và đơn giá để tự tính."
-        if errors:
-            connection.commit()
-            return errors
-        connection.execute(
-            "UPDATE invoices SET status = 'committed', committed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (invoice_id,),
-        )
-        for line in lines:
-            if line["printed_name"]:
-                connection.execute(
-                    """INSERT INTO product_aliases(supplier_id, printed_key, product_id)
-                       VALUES (?, ?, ?) ON CONFLICT(supplier_id, printed_key)
-                       DO UPDATE SET product_id = excluded.product_id""",
-                    (invoice["supplier_id"], name_key(line["printed_name"]), line["product_id"]),
-                )
-        connection.commit()
-        return {}
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        connection.close()
+    invoice = connection.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
+    if not invoice["supplier_id"]:
+        errors["supplier_id"] = "Chọn nhà cung cấp."
+    if not invoice["invoice_date"]:
+        errors["invoice_date"] = "Nhập ngày hóa đơn."
+    lines = connection.execute(
+        "SELECT * FROM invoice_lines WHERE invoice_id = ? ORDER BY position", (invoice_id,)
+    ).fetchall()
+    if not lines:
+        errors["lines"] = "Thêm ít nhất một dòng hàng."
+    for index, line in enumerate(lines):
+        if not line["product_id"]:
+            errors[f"lines.{index}.product_id"] = "Chọn sản phẩm."
+        if line["quantity"] is None:
+            errors[f"lines.{index}.quantity"] = "Nhập số lượng."
+        if line["amount"] is None and line["quantity"] is not None and line["unit_price"] is not None:
+            try:
+                amount = calculate_amount(line["quantity"], line["unit_price"])
+            except ValueError as error:
+                errors[f"lines.{index}.amount"] = str(error)
+            else:
+                connection.execute("UPDATE invoice_lines SET amount = ? WHERE id = ?", (amount, line["id"]))
+        if line["amount"] is None and (line["quantity"] is None or line["unit_price"] is None):
+            errors[f"lines.{index}.amount"] = "Nhập thành tiền hoặc đủ số lượng và đơn giá để tự tính."
+    if errors:
+        return errors
+    connection.execute(
+        "UPDATE invoices SET status = 'committed', committed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        (invoice_id,),
+    )
+    for line in lines:
+        if line["printed_name"]:
+            connection.execute(
+                """INSERT INTO product_aliases(supplier_id, printed_key, product_id)
+                   VALUES (?, ?, ?) ON CONFLICT(supplier_id, printed_key)
+                   DO UPDATE SET product_id = excluded.product_id""",
+                (invoice["supplier_id"], name_key(line["printed_name"]), line["product_id"]),
+            )
+    return {}
 
 
 def _existing_id(connection, table: str, value: str):
