@@ -1,12 +1,16 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-type="software">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#153e39">
+    <meta name="page-type" content="software">
+    <meta name="site-kind" content="software">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="/static/app.css">
     <title>{% if invoice['status'] == 'committed' %}Hóa đơn đã ghi nhận{% else %}Rà soát hóa đơn{% endif %} · Sổ hóa đơn</title>
   </head>
   <body>
+    {% include "navigation.html" %}
     <main class="review-page">
       <p><a href="/">Quay lại danh sách hóa đơn</a></p>
       <h1>{% if invoice['status'] == 'committed' %}Hóa đơn · Đã ghi nhận{% else %}Rà soát hóa đơn{% endif %}</h1>
@@ -111,7 +115,7 @@
                   <h2 id="lines-heading">Dòng hàng</h2>
                   <button type="button" id="add-line" class="button-secondary">Thêm dòng</button>
                 </div>
-                {% if invoice['extraction_status'] == 'skipped' and not extraction %}<p>Chưa có dòng hàng. Thêm dòng để bắt đầu.</p>{% endif %}
+                {% if invoice['extraction_status'] == 'skipped' and not lines %}<p>Chưa có dòng hàng. Thêm dòng để bắt đầu.</p>{% endif %}
                 {% if errors.get('lines') %}<p role="alert">{{ errors['lines'] }}</p>{% endif %}
                 <div id="lines-list">
                   {% for line in form['lines'] %}
@@ -168,7 +172,7 @@
                 </p>
               </section>
               <div class="form-actions">
-                <button type="submit" name="action" value="save">Lưu nháp</button>
+                <button type="submit" class="button-secondary" name="action" value="save">Lưu nháp</button>
                 <button type="submit" name="action" value="commit">Ghi nhận</button>
               </div>
             </form>

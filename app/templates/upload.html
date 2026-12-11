@@ -1,17 +1,21 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-type="software">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#153e39">
+    <meta name="page-type" content="software">
+    <meta name="site-kind" content="software">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="/static/app.css">
     <title>Tải ảnh hóa đơn · Sổ hóa đơn</title>
   </head>
   <body>
-    <main>
+    {% include "navigation.html" %}
+    <main class="upload-page">
       <p><a href="/">Quay lại danh sách hóa đơn</a></p>
       <h1>Tải ảnh hóa đơn</h1>
       {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-      <form method="post" action="/upload" enctype="multipart/form-data">
+      <form class="upload-form" method="post" action="/upload" enctype="multipart/form-data">
         <label for="invoice-photo">Chọn hoặc chụp một ảnh hóa đơn</label>
         <input id="invoice-photo" name="file" type="file" accept="image/jpeg,image/png,image/heic,image/heif" capture="environment" required>
         <fieldset>

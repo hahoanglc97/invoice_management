@@ -1,0 +1,1 @@
+<header class="app-header"><nav aria-label="Điều hướng chính"><a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>Sổ hóa đơn</a><a href="/lines" {% if request.url.path == '/lines' %}aria-current="page"{% endif %}>Dòng hàng</a></nav><form method="post" action="/logout"><button class="button-secondary" type="submit">Đăng xuất</button></form></header>
