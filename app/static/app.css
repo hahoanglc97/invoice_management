@@ -662,3 +662,35 @@ li {
     width: 100%;
   }
 }
+
+/* Shared visual system */
+:root {
+  --canvas: #f3f6f7;
+  --paper: #fff;
+  --ink: #192c33;
+  --muted: #49616a;
+  --accent: #105b52;
+  --border: #cedadc;
+  --error: #9c302b;
+  font-family: system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+}
+body { font-size: 16px; line-height: 1.5; }
+main { width: min(100% - 32px, 1280px); padding-top: 32px; }
+h1 { font-size: 32px; line-height: 1.25; letter-spacing: -.025em; }
+a { color: var(--accent); }
+button, .button { border-radius: 8px; min-height: 44px; transition: background 140ms, transform 140ms; }
+button { background: var(--accent); border-color: var(--accent); }
+button:active, .button:active { transform: translateY(1px); }
+input, select, textarea { border-radius: 8px; min-height: 44px; }
+:focus-visible { outline: 3px solid #43887e; outline-offset: 3px; }
+[role="alert"], .field-error { color: var(--error); }
+.login-page { width: min(100% - 32px, 384px); padding-top: 16vh; }
+.login-page .brand { color: var(--muted); font-weight: 600; }
+.login-page form { display: grid; gap: 16px; }
+.login-page input, .login-page button { width: 100%; margin: 0; }
+.login-page label { font-size: 14px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
