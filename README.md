@@ -1,78 +1,78 @@
 # Invoice Manager
 
-Ứng dụng quản lý hóa đơn nhập hàng cho một cửa hàng tại Việt Nam. Tải ảnh của một hóa đơn lên, để DeepSeek đề xuất dữ liệu vào bản nháp, kiểm tra rồi ghi nhận. Bảng hàng đã ghi nhận có thể lọc và xuất Excel.
+A purchase invoice manager for one store in Vietnam. Upload a photo of one invoice, let DeepSeek suggest values in a draft, review them, then commit the invoice. Filter committed line items and export them to Excel.
 
-## Yêu cầu
+## Requirements
 
-- Docker Desktop trên Mac, hoặc Docker Engine và Docker Compose trên máy chủ.
-- Git để lấy mã nguồn và cập nhật.
-- Khóa API DeepSeek để dùng trích xuất. Có thể bỏ trống và nhập hóa đơn thủ công.
+- Docker Desktop on Mac, or Docker Engine and Docker Compose on the server.
+- Git to clone and update the source code.
+- A DeepSeek API key for extraction. Leave it blank to enter invoices manually.
 
-## Cài đặt lần đầu
+## First-time setup
 
-1. Lấy mã nguồn và vào thư mục dự án.
+1. Clone the repository and enter the project directory.
 
    ```sh
-   git clone <địa-chỉ-repository>
+   git clone <repository-address>
    cd invoice_management
    ```
 
-2. Tạo cấu hình cá nhân từ mẫu:
+2. Create your local configuration from the example:
 
    ```sh
    cp .env.example .env
    ```
 
-3. Tạo mật khẩu đăng nhập. Lệnh hỏi mật khẩu hai lần và in ra một dòng `APP_PASSWORD_HASH`:
+3. Create the login password. The command prompts for the password twice and prints one `APP_PASSWORD_HASH` line:
 
    ```sh
    docker compose run --rm --no-deps app python -m app.password_hash
    ```
 
-   Dán dòng vừa in vào `.env`, thay dòng `APP_PASSWORD_HASH=`. Không chia sẻ giá trị này.
+   Paste the output into `.env`, replacing the `APP_PASSWORD_HASH=` line. Do not share this value.
 
-4. Tạo khóa ký phiên đăng nhập:
+4. Generate the signing key for login sessions:
 
    ```sh
    openssl rand -hex 32
    ```
 
-   Dán kết quả vào `SECRET_KEY=` trong `.env`. Giữ khóa riêng tư; thay khóa sẽ đăng xuất mọi phiên hiện tại.
+   Paste the result into `SECRET_KEY=` in `.env`. Keep this key private. Changing it signs out all active sessions.
 
-5. Mở `.env` và điền `DEEPSEEK_API_KEY=` nếu muốn bật trích xuất. Giữ `APP_BIND=127.0.0.1` để chỉ cho phép truy cập qua máy chủ hoặc Cloudflare Tunnel trên cùng máy. Đổi `APP_PORT` nếu cổng 8000 đã được dùng.
+5. Open `.env` and set `DEEPSEEK_API_KEY=` if you want to enable extraction. Keep `APP_BIND=127.0.0.1` to allow access only through a server or Cloudflare Tunnel on the same machine. Change `APP_PORT` if port 8000 is already in use.
 
-6. Khởi động ứng dụng:
+6. Start the application:
 
    ```sh
    docker compose up --build -d
    ```
 
-   Mở <http://127.0.0.1:8000> hoặc cổng đã đặt trong `APP_PORT`. Kiểm tra trạng thái bằng `docker compose ps` hoặc mở `/health`.
+   Open <http://127.0.0.1:8000>, or use the port set in `APP_PORT`. Check the status with `docker compose ps` or open `/health`.
 
-## Chạy kiểm thử
+## Run tests
 
-Kiểm thử dùng cơ sở dữ liệu tạm và bộ trích xuất giả; không gọi DeepSeek:
+Tests use a temporary database and a fake extractor. They never call DeepSeek:
 
 ```sh
 docker compose run --rm --build test
 ```
 
-Kết quả ngày `2026-12-11`: **66 test đạt**. Bộ test dùng extractor giả, không gọi DeepSeek; kiểm tra DeepSeek thực tế được ghi ở mục bên dưới.
+As of 2026-12-11, **66 tests pass**. Manual DeepSeek verification is documented below.
 
-## Cập nhật
+## Update
 
-Trong thư mục dự án, lấy mã mới và dựng lại container:
+From the project directory, pull the latest code and rebuild the container:
 
 ```sh
 git pull --ff-only
 docker compose up --build -d
 ```
 
-Lệnh cập nhật giữ nguyên `.env` và thư mục `data/`. Đọc ghi chú phát hành nếu có thay đổi cấu hình trước khi khởi động lại.
+The update preserves `.env` and the `data/` directory. Read release notes for configuration changes before restarting.
 
-## Sao lưu dữ liệu
+## Back up data
 
-Cơ sở dữ liệu và ảnh gốc nằm trong `./data`. Dừng ứng dụng trước khi sao lưu để bản sao gồm dữ liệu nhất quán:
+The database and original images are stored in `./data`. Stop the application before copying the directory so the backup is consistent:
 
 ```sh
 docker compose stop app
@@ -80,27 +80,27 @@ cp -a data "data-backup-$(date +%Y%m%d-%H%M%S)"
 docker compose start app
 ```
 
-Lưu bản sao ở nơi an toàn, tách khỏi máy chạy ứng dụng. Sao lưu cả `.env` trong một nơi lưu bí mật nếu cần khôi phục; file này chứa khóa đăng nhập và khóa API. Không đưa `.env` lên Git hoặc lưu chung công khai với bản sao dữ liệu.
+Store the backup in a safe location separate from the application host. Back up `.env` in a secure location if you need to restore it; it contains the login signing key and API key. Do not commit `.env` or store it publicly with the data backup.
 
-## Kiểm tra DeepSeek thực tế
+## Manual DeepSeek verification
 
-Bộ kiểm thử tự động không gửi dữ liệu đến DeepSeek. Kiểm tra thủ công đầu cuối ngày `2026-12-11` dùng khóa API trong `.env` và ảnh điện thoại `IMG_6913.HEIC`. Upload trả HTTP 303, trạng thái trích xuất là `done`, trang xem hóa đơn và ảnh JPEG đều trả HTTP 200. Khóa API và nội dung hóa đơn không được ghi vào tài liệu này.
+Automated tests do not send data to DeepSeek. An end-to-end manual check on 2026-12-11 used the API key in `.env` and the phone image `IMG_6913.HEIC`. Upload returned HTTP 303, extraction status was `done`, and the invoice review page and JPEG image both returned HTTP 200. The API key and invoice contents are not recorded here.
 
-## Cấu hình
+## Configuration
 
-Các biến được đọc từ `.env`:
+The application reads these variables from `.env`:
 
-| Biến | Mặc định | Mô tả |
+| Variable | Default | Description |
 | --- | --- | --- |
-| `APP_PASSWORD_HASH` | — | Hash scrypt tạo bằng lệnh ở trên. |
-| `SECRET_KEY` | — | Khóa ký cookie, tối thiểu 32 ký tự. |
-| `DEEPSEEK_API_KEY` | rỗng | Khóa API; để trống để nhập thủ công. |
-| `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | Địa chỉ API tương thích OpenAI. |
-| `DEEPSEEK_MODEL` | `deepseek-flash` | Tên model, có thể đổi trong `.env`. |
-| `COOKIE_SECURE` | `auto` | `auto`, `true` hoặc `false`; `auto` bật cookie Secure khi dùng HTTPS qua proxy tin cậy. |
-| `SESSION_DAYS` | `30` | Thời hạn phiên đăng nhập, từ 1 đến 365 ngày. |
-| `MAX_UPLOAD_MB` | `20` | Dung lượng tối đa cho một ảnh. |
-| `APP_PORT` | `8000` | Cổng trên máy chủ. |
-| `APP_BIND` | `127.0.0.1` | Địa chỉ bind; giữ loopback khi dùng Cloudflare Tunnel trên cùng máy. |
+| `APP_PASSWORD_HASH` | — | Scrypt hash generated by the command above. |
+| `SECRET_KEY` | — | Cookie signing key, at least 32 characters. |
+| `DEEPSEEK_API_KEY` | empty | API key; leave blank to enter invoices manually. |
+| `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | OpenAI-compatible API endpoint. |
+| `DEEPSEEK_MODEL` | `deepseek-flash` | Model name; can be changed in `.env`. |
+| `COOKIE_SECURE` | `auto` | `auto`, `true`, or `false`; `auto` enables Secure cookies over HTTPS through a trusted proxy. |
+| `SESSION_DAYS` | `30` | Login session lifetime, from 1 to 365 days. |
+| `MAX_UPLOAD_MB` | `20` | Maximum size for one image. |
+| `APP_PORT` | `8000` | Port on the host. |
+| `APP_BIND` | `127.0.0.1` | Bind address; keep loopback when using Cloudflare Tunnel on the same host. |
 
-Toàn bộ cơ sở dữ liệu và ảnh nằm trong `./data`. Không xóa thư mục này khi cập nhật.
+The database and images are stored in `./data`. Do not delete this directory when updating.
