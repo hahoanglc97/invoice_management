@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 
 DATABASE_FILENAME = "invoices.sqlite3"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _CREATE_INVOICES = """
 CREATE TABLE invoices (
@@ -64,6 +64,11 @@ CREATE INDEX invoice_lines_by_product ON invoice_lines(product_id);
 CREATE INDEX invoices_by_supplier_date ON invoices(supplier_id, invoice_date)
 """
 
+_MIGRATE_TO_3 = """
+ALTER TABLE invoices ADD COLUMN supplier_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE invoice_lines ADD COLUMN product_text TEXT NOT NULL DEFAULT '';
+"""
+
 
 def connect_database(data_dir: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(data_dir / DATABASE_FILENAME)
@@ -83,9 +88,14 @@ def initialize_database(data_dir: Path) -> None:
         if version == 0:
             connection.execute(_CREATE_INVOICES)
             connection.executescript(_CREATE_EXTRACTION_TABLES)
+            connection.executescript(_MIGRATE_TO_3)
             connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         elif version == 1:
             connection.executescript(_CREATE_EXTRACTION_TABLES)
+            connection.executescript(_MIGRATE_TO_3)
+            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        elif version == 2:
+            connection.executescript(_MIGRATE_TO_3)
             connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         connection.commit()
     finally:

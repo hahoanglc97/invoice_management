@@ -1,4 +1,5 @@
 import ipaddress
+import json
 import math
 import threading
 import time
@@ -16,14 +17,21 @@ from app.database import initialize_database
 from app.images import InvalidInvoiceImage, InvoiceImageTooLarge, render_invoice_images
 from app.invoices import (
     asset_path,
+    commit_draft,
     create_draft,
+    create_product,
+    create_supplier,
     extraction_status,
     find_invoice,
     list_invoices,
+    parse_review_form,
     recover_interrupted_extractions,
     review_data,
     run_extraction,
+    save_draft,
+    search_catalog,
     start_extraction,
+    submitted_review_data,
 )
 from app.security import issue_session, valid_session, verify_password
 
@@ -203,6 +211,30 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
             raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
         return templates.TemplateResponse(request, "review.html", data)
 
+    @app.post("/invoices/{invoice_id}", response_class=HTMLResponse)
+    async def update_invoice(request: Request, invoice_id: str):
+        invoice = find_invoice(configured, invoice_id)
+        if invoice is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
+        if invoice["status"] != "draft":
+            raise HTTPException(status_code=409, detail="Chỉ có thể sửa nháp.")
+        form_data = await request.form()
+        action = form_data.get("action", "save")
+        if action not in {"save", "commit"}:
+            raise HTTPException(status_code=400, detail="Thao tác không hợp lệ.")
+        values, errors = parse_review_form(form_data)
+        if not errors:
+            if not save_draft(configured, invoice_id, values):
+                raise HTTPException(status_code=409, detail="Nháp không còn tồn tại.")
+            if action == "commit":
+                errors = commit_draft(configured, invoice_id)
+                if not errors:
+                    return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
+            else:
+                return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
+        data = submitted_review_data(configured, invoice_id, values, errors)
+        return templates.TemplateResponse(request, "review.html", data, status_code=422)
+
     @app.get("/invoices/{invoice_id}/status")
     async def invoice_extraction_status(invoice_id: str):
         status = extraction_status(configured, invoice_id)
@@ -227,6 +259,36 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
             raise HTTPException(status_code=409, detail="Hóa đơn chưa thể trích xuất lại.")
         background_tasks.add_task(run_extraction, configured, app.state.extractor, invoice_id)
         return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
+
+    @app.get("/api/suppliers")
+    async def search_suppliers(q: str = ""):
+        return search_catalog(configured, "suppliers", q)
+
+    @app.get("/api/products")
+    async def search_products(q: str = ""):
+        return search_catalog(configured, "products", q)
+
+    @app.post("/api/suppliers")
+    async def quick_create_supplier(request: Request):
+        payload = await _json_payload(request)
+        if not isinstance(payload.get("name"), str):
+            raise HTTPException(status_code=422, detail="Nhập tên nhà cung cấp.")
+        try:
+            return create_supplier(configured, payload["name"])
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @app.post("/api/products")
+    async def quick_create_product(request: Request):
+        payload = await _json_payload(request)
+        if not isinstance(payload.get("name"), str) or not isinstance(payload.get("unit"), str):
+            raise HTTPException(status_code=422, detail="Nhập tên sản phẩm và đơn vị tính.")
+        try:
+            return create_product(
+                configured, payload["name"], payload["unit"]
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     @app.get("/invoices/{invoice_id}/image")
     async def invoice_image(invoice_id: str):
@@ -272,6 +334,16 @@ def _client_address(request: Request, bind: str) -> str:
     except ValueError:
         pass
     return request.client.host if request.client else "unknown"
+
+
+async def _json_payload(request: Request) -> dict:
+    try:
+        payload = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(status_code=400, detail="Dữ liệu JSON không hợp lệ.") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Dữ liệu JSON không hợp lệ.")
+    return payload
 
 
 def _upload_error(request: Request, templates: Jinja2Templates, message: str, status_code: int):
