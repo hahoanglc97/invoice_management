@@ -84,6 +84,63 @@ def list_invoices(settings: Settings) -> list[sqlite3.Row]:
         connection.close()
 
 
+def line_report(
+    settings: Settings,
+    *,
+    date_from: str | None,
+    date_to: str | None,
+    supplier_id: int | None,
+    product_id: int | None,
+    query: str,
+) -> dict:
+    conditions = ["i.status = 'committed'"]
+    parameters = []
+    if date_from:
+        conditions.append("i.invoice_date >= ?")
+        parameters.append(date_from)
+    if date_to:
+        conditions.append("i.invoice_date <= ?")
+        parameters.append(date_to)
+    if supplier_id is not None:
+        conditions.append("i.supplier_id = ?")
+        parameters.append(supplier_id)
+    if product_id is not None:
+        conditions.append("il.product_id = ?")
+        parameters.append(product_id)
+    if query:
+        conditions.append(
+            """(i.number LIKE ? COLLATE NOCASE OR i.original_upload_name LIKE ? COLLATE NOCASE
+               OR s.name LIKE ? COLLATE NOCASE OR p.name LIKE ? COLLATE NOCASE
+               OR il.printed_name LIKE ? COLLATE NOCASE)"""
+        )
+        parameters.extend([f"%{query}%"] * 5)
+    where = " AND ".join(conditions)
+    connection = connect_database(settings.data_dir)
+    try:
+        rows = connection.execute(
+            f"""SELECT i.id AS invoice_id, i.invoice_date, i.number AS invoice_number,
+                       i.original_upload_name, s.name AS supplier_name,
+                       COALESCE(NULLIF(p.name, ''), NULLIF(il.product_text, ''), il.printed_name) AS product_name,
+                       il.printed_name, COALESCE(NULLIF(p.unit, ''), il.printed_unit, '') AS unit,
+                       il.quantity, il.unit_price, il.amount, il.position
+                FROM invoice_lines AS il
+                JOIN invoices AS i ON i.id = il.invoice_id
+                LEFT JOIN suppliers AS s ON s.id = i.supplier_id
+                LEFT JOIN products AS p ON p.id = il.product_id
+                WHERE {where}
+                ORDER BY i.invoice_date DESC, i.created_at DESC, il.position""",
+            parameters,
+        ).fetchall()
+        suppliers = connection.execute("SELECT id, name FROM suppliers ORDER BY name COLLATE NOCASE").fetchall()
+        products = connection.execute(
+            "SELECT id, name, unit FROM products ORDER BY name COLLATE NOCASE, unit COLLATE NOCASE"
+        ).fetchall()
+        return {"rows": rows, "total": sum(row["amount"] or 0 for row in rows),
+                "suppliers": suppliers, "products": products}
+    finally:
+        connection.close()
+
+
 def reopen_invoice(settings: Settings, invoice_id: str) -> bool:
     connection = connect_database(settings.data_dir)
     try:

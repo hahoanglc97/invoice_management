@@ -3,11 +3,16 @@ import json
 import math
 import threading
 import time
+from datetime import date, datetime, timedelta
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from io import BytesIO
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from openpyxl import Workbook
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -25,6 +30,7 @@ from app.invoices import (
     extraction_status,
     find_invoice,
     list_invoices,
+    line_report,
     parse_review_form,
     recover_interrupted_extractions,
     review_data,
@@ -53,6 +59,8 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
     attempts: dict[str, LoginAttempt] = {}
     attempts_lock = threading.Lock()
     templates = Jinja2Templates(directory="app/templates")
+    templates.env.filters["money"] = _format_money
+    templates.env.filters["invoice_date"] = _format_invoice_date
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -159,6 +167,54 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
                 "drafts": [invoice for invoice in invoices if invoice["status"] == "draft"],
                 "committed": [invoice for invoice in invoices if invoice["status"] == "committed"],
             },
+        )
+
+    @app.get("/lines", response_class=HTMLResponse)
+    async def committed_lines(request: Request):
+        filters = _line_filters(request)
+        report = line_report(configured, **filters["query"])
+        export_query = urlencode(filters["values"])
+        return templates.TemplateResponse(
+            request,
+            "lines.html",
+            {**filters, **report, "export_query": export_query},
+        )
+
+    @app.get("/lines.xlsx")
+    async def export_committed_lines(request: Request):
+        filters = _line_filters(request)
+        report = line_report(configured, **filters["query"])
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Dòng hàng"
+        sheet.append(["Ngày", "Nhà cung cấp", "Số hóa đơn", "Sản phẩm", "Tên in", "Số lượng", "Đơn vị", "Đơn giá (đ)", "Thành tiền (đ)"])
+        for row in report["rows"]:
+            quantity = float(row["quantity"]) if row["quantity"] is not None else None
+            sheet.append([
+                date.fromisoformat(row["invoice_date"]), row["supplier_name"], row["invoice_number"],
+                row["product_name"], row["printed_name"], quantity, row["unit"],
+                row["unit_price"], row["amount"],
+            ])
+        total_row = sheet.max_row + 1
+        sheet.append(["Tổng", None, None, None, None, None, None, None, report["total"]])
+        sheet.freeze_panes = "A2"
+        if total_row > 2:
+            sheet.auto_filter.ref = f"A1:I{total_row - 1}"
+        for row_index in range(2, total_row + 1):
+            sheet.cell(row_index, 1).number_format = "dd/mm/yyyy"
+            sheet.cell(row_index, 6).number_format = "0.###"
+            sheet.cell(row_index, 8).number_format = "#,##0"
+            sheet.cell(row_index, 9).number_format = "#,##0"
+        for column, width in enumerate((13, 28, 18, 24, 24, 14, 14, 18, 20), start=1):
+            sheet.column_dimensions[chr(64 + column)].width = width
+        output = BytesIO()
+        workbook.save(output)
+        start = filters["date_from"] or "tat-ca"
+        end = filters["date_to"] or "tat-ca"
+        return Response(
+            output.getvalue(),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="dong-hang-{start}-{end}.xlsx' },
         )
 
     @app.get("/upload", response_class=HTMLResponse)
@@ -328,6 +384,70 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
         )
 
     return app
+
+
+def _format_money(value: int | None) -> str:
+    return "—" if value is None else f"{value:,}".replace(",", ".")
+
+
+def _format_invoice_date(value: str) -> str:
+    return date.fromisoformat(value).strftime("%d/%m/%Y")
+
+
+def _line_filters(request: Request) -> dict:
+    today = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+    first_day_date = today.replace(day=1)
+    first_day = first_day_date.isoformat()
+    previous_month_last_day = first_day_date - timedelta(days=1)
+    previous_month_first_day = previous_month_last_day.replace(day=1)
+
+    def parse_date(name: str, default: str) -> str | None:
+        raw = request.query_params.get(name, default).strip()
+        if not raw:
+            return None
+        try:
+            parsed = date.fromisoformat(raw)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Ngày lọc không hợp lệ.") from None
+        if parsed.isoformat() != raw:
+            raise HTTPException(status_code=422, detail="Ngày lọc không hợp lệ.")
+        return raw
+
+    def parse_id(name: str) -> int | None:
+        raw = request.query_params.get(name, "").strip()
+        if not raw:
+            return None
+        try:
+            value = int(raw)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Bộ lọc không hợp lệ.") from None
+        if value < 1:
+            raise HTTPException(status_code=422, detail="Bộ lọc không hợp lệ.") from None
+        return value
+
+    date_from = parse_date("from", first_day)
+    date_to = parse_date("to", today.isoformat())
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.")
+    supplier_id = parse_id("supplier")
+    product_id = parse_id("product")
+    query = request.query_params.get("q", "").strip()
+    common_filters = {"supplier": supplier_id or "", "product": product_id or "", "q": query}
+    this_month_url = "/lines?" + urlencode({"from": first_day, "to": today.isoformat(), **common_filters})
+    previous_month_url = "/lines?" + urlencode(
+        {"from": previous_month_first_day.isoformat(), "to": previous_month_last_day.isoformat(), **common_filters}
+    )
+    return {
+        "date_from": date_from or "",
+        "date_to": date_to or "",
+        "supplier_filter": str(supplier_id or ""),
+        "product_filter": str(product_id or ""),
+        "quick_query": query,
+        "values": {"from": date_from or "", "to": date_to or "", "supplier": supplier_id or "", "product": product_id or "", "q": query},
+        "query": {"date_from": date_from, "date_to": date_to, "supplier_id": supplier_id, "product_id": product_id, "query": query},
+        "this_month_url": this_month_url,
+        "previous_month_url": previous_month_url,
+    }
 
 
 def _secure_cookie(setting: str, request: Request) -> bool:
