@@ -185,9 +185,32 @@ def recover_interrupted_extractions(settings: Settings) -> None:
         connection.close()
 
 
-def start_extraction(settings: Settings, invoice_id: str, *, retry: bool = False) -> bool:
+def _requires_overwrite_confirmation(invoice, lines) -> bool:
+    return bool(
+        invoice["extraction_json"]
+        or invoice["supplier_id"] is not None
+        or invoice["supplier_text"]
+        or invoice["number"]
+        or invoice["invoice_date"]
+        or invoice["printed_total"] is not None
+        or invoice["note"]
+        or lines
+    )
+
+
+def start_extraction(
+    settings: Settings, invoice_id: str, *, retry: bool = False, confirm_overwrite: bool = False,
+) -> bool:
     connection = connect_database(settings.data_dir)
     try:
+        connection.execute("BEGIN IMMEDIATE")
+        if retry and not confirm_overwrite:
+            invoice = connection.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
+            lines = connection.execute(
+                "SELECT 1 FROM invoice_lines WHERE invoice_id = ? LIMIT 1", (invoice_id,)
+            ).fetchall()
+            if invoice is not None and _requires_overwrite_confirmation(invoice, lines):
+                raise ValueError("Cần xác nhận trước khi ghi đè dữ liệu nháp.")
         allowed = "IN ('failed', 'done')" if retry else "= 'pending'"
         cursor = connection.execute(
             f"""UPDATE invoices SET extraction_status = 'running', extraction_error = NULL,
@@ -237,7 +260,7 @@ def _apply_extraction(settings: Settings, invoice_id: str, result: ExtractionRes
             if supplier:
                 supplier_id = supplier["id"]
         connection.execute(
-            """UPDATE invoices SET supplier_id = ?, number = ?, invoice_date = ?, printed_total = ?,
+            """UPDATE invoices SET supplier_id = ?, supplier_text = '', number = ?, invoice_date = ?, printed_total = ?,
                 extraction_json = ?, extraction_status = 'done', extraction_error = NULL,
                 updated_at = CURRENT_TIMESTAMP WHERE id = ?""",
             (
@@ -358,6 +381,7 @@ def review_data(settings: Settings, invoice_id: str):
         return {
             "invoice": invoice,
             "extraction": extraction,
+            "requires_overwrite_confirmation": _requires_overwrite_confirmation(invoice, lines),
             "lines": lines,
             "form": form,
             "errors": {},

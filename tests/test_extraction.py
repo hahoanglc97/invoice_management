@@ -203,6 +203,99 @@ def test_failed_extraction_is_visible_and_retryable(app_factory):
         assert len(extractor.calls) == 2
 
 
+
+@pytest.mark.parametrize("saved_values", [
+    {"supplier_text": "Nhà cung cấp nhập tay"},
+    {"number": "MANUAL-18"},
+    {"invoice_date": "2026-12-09"},
+    {"printed_total": "0"},
+    {"note": "Ghi chú nhập tay"},
+    {"line_printed_name": "Hàng nhập tay"},
+    {"line_printed_unit": "kg"},
+    {"line_product_text": "Sản phẩm nhập tay"},
+    {"line_quantity": "2.5"},
+    {"line_unit_price": "0"},
+    {"line_amount": "0"},
+])
+def test_failed_first_extraction_requires_confirmation_for_saved_values(app_factory, saved_values):
+    from app.extractor import ExtractionError
+
+    extractor = FakeExtractor([ExtractionError("Lỗi trích xuất."), (extracted_values(), "raw")])
+    with authenticated_client(app_factory, extractor) as (_app, client):
+        uploaded = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_url = uploaded.headers["location"]
+        saved = client.post(invoice_url, data={"action": "save", **saved_values}, follow_redirects=False)
+        assert saved.status_code == 303
+        before = client.get(invoice_url).text
+        assert 'name="confirm_overwrite"' in before
+        assert "Trích xuất lại có thể ghi đè thông tin hiện tại" in before
+        assert "Tôi xác nhận trích xuất lại có thể ghi đè thông tin đã sửa." in before
+        for field, value in saved_values.items():
+            assert (value if field == "note" else f'value="{value}"') in before
+
+        rejected = client.post(f"{invoice_url}/extract", follow_redirects=False)
+
+        assert rejected.status_code == 409
+        assert "Cần xác nhận" in rejected.json()["detail"]
+        assert client.get(invoice_url).text == before
+        assert client.get(f"{invoice_url}/status").json()["status"] == "failed"
+        assert len(extractor.calls) == 1
+
+
+def test_confirmed_retry_replaces_saved_manual_header_and_lines(app_factory):
+    from app.extractor import ExtractionError
+
+    extractor = FakeExtractor([ExtractionError("Lỗi trích xuất."), (extracted_values(), "raw")])
+    with authenticated_client(app_factory, extractor) as (_app, client):
+        uploaded = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_url = uploaded.headers["location"]
+        saved = client.post(invoice_url, data={
+            "action": "save", "supplier_text": "Nhà cung cấp nhập tay", "number": "MANUAL-18",
+            "invoice_date": "2026-12-09", "printed_total": "900",
+            "line_printed_name": "Hàng nhập tay", "line_printed_unit": "kg",
+            "line_quantity": "3", "line_unit_price": "300", "line_amount": "900",
+        }, follow_redirects=False)
+        assert saved.status_code == 303
+
+        accepted = client.post(
+            f"{invoice_url}/extract", data={"confirm_overwrite": "true"}, follow_redirects=False,
+        )
+        review = client.get(invoice_url)
+
+        assert accepted.status_code == 303
+        assert client.get(f"{invoice_url}/status").json()["status"] == "done"
+        assert len(extractor.calls) == 2
+        for value in ("Nhà cung cấp A", "HD-123", "2026-12-10", "125000", "Mì gói", "thùng", "62500"):
+            assert f'value="{value}"' in review.text
+        assert "Nhà cung cấp nhập tay" not in review.text
+        assert "MANUAL-18" not in review.text
+        assert "Hàng nhập tay" not in review.text
+
+
+def test_failed_empty_saved_draft_retries_without_confirmation(app_factory):
+    from app.extractor import ExtractionError
+
+    extractor = FakeExtractor([ExtractionError("Lỗi trích xuất."), (extracted_values(), "raw")])
+    with authenticated_client(app_factory, extractor) as (_app, client):
+        uploaded = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_url = uploaded.headers["location"]
+        assert client.post(invoice_url, data={
+            "action": "save", "supplier_text": "   ", "line_printed_name": "",
+            "line_printed_unit": "", "line_quantity": "", "line_unit_price": "", "line_amount": "",
+        }, follow_redirects=False).status_code == 303
+        assert 'name="confirm_overwrite"' not in client.get(invoice_url).text
+        assert client.post(f"{invoice_url}/extract", follow_redirects=False).status_code == 303
+        assert len(extractor.calls) == 2
+
 def test_ai_opt_out_does_not_call_extractor(app_factory):
     extractor = FakeExtractor([])
     with authenticated_client(app_factory, extractor) as (_app, client):
