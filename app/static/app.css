@@ -694,3 +694,26 @@ input, select, textarea { border-radius: 8px; min-height: 44px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.app-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px max(16px, calc((100% - 1280px) / 2)); background: var(--paper); border-bottom: 1px solid var(--border); }
+.app-header nav { display: flex; gap: 24px; }
+.app-header a { padding: 10px 0; text-decoration: none; font-weight: 600; }
+.app-header a[aria-current] { border-bottom: 2px solid var(--accent); }
+.app-header form { margin: 0; }
+.page-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+.page-heading h1 { margin: 0; }
+.button { display: inline-flex; align-items: center; justify-content: center; padding: 10px 16px; background: var(--accent); color: white; text-decoration: none; font-weight: 600; }
+.button:hover { color: white; background: #0b453e; }
+.invoice-list { padding: 0; list-style: none; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; }
+.invoice-list li { padding: 20px 24px; display: flex; gap: 16px; justify-content: space-between; overflow-wrap: anywhere; }
+.invoice-list li + li { border-top: 1px solid var(--border); }
+.invoice-status { color: var(--muted); }
+.upload-page { max-width: 560px; }
+.upload-form { padding: 24px; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; }
+.upload-form input[type=file] { width: 100%; }
+.upload-form button[type=submit] { width: 100%; }
+@media (max-width: 900px) {
+ .invoice-list li { flex-direction: column; gap: 8px; padding: 16px; }
+ .app-header { gap: 8px; }
+ .app-header nav { gap: 16px; }
+}

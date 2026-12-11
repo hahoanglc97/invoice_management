@@ -7,13 +7,14 @@
     <title>Sổ hóa đơn</title>
   </head>
   <body>
-    <main>
-      <h1>Sổ hóa đơn</h1>
-      <p><a href="/upload">Tải ảnh hóa đơn</a> · <a href="/lines">Xem dòng hàng đã ghi nhận</a></p>
+    {% include "navigation.html" %}
+    <main class="home-page">
+      <div class="page-heading"><h1>Sổ hóa đơn</h1><a class="button" href="/upload">Tải ảnh hóa đơn</a></div>
+
       <section aria-labelledby="drafts-heading">
         <h2 id="drafts-heading">Nháp</h2>
         {% if drafts %}
-          <ul>
+          <ul class="invoice-list">
             {% for invoice in drafts %}
               <li>
                 <a href="/invoices/{{ invoice['id'] }}">{{ invoice['original_upload_name'] }}</a>
@@ -24,7 +25,7 @@
                   'failed': 'Trích xuất thất bại',
                   'skipped': 'Đã tắt trích xuất AI'
                 } %}
-                <span>· {{ status_labels[invoice['extraction_status']] }}</span>
+                <span class="invoice-status">{{ status_labels[invoice['extraction_status']] }}</span>
               </li>
             {% endfor %}
           </ul>
@@ -35,7 +36,7 @@
       <section aria-labelledby="committed-heading">
         <h2 id="committed-heading">Hóa đơn đã ghi nhận</h2>
         {% if committed %}
-          <ul>
+          <ul class="invoice-list">
             {% for invoice in committed %}
               <li><a href="/invoices/{{ invoice['id'] }}">{{ invoice['original_upload_name'] }}</a></li>
             {% endfor %}
@@ -44,7 +45,7 @@
           <p>Chưa có hóa đơn đã ghi nhận.</p>
         {% endif %}
       </section>
-      <form method="post" action="/logout"><button type="submit">Đăng xuất</button></form>
+
     </main>
   </body>
 </html>
