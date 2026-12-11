@@ -1,8 +1,11 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-type="software">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#153e39">
+    <meta name="page-type" content="software">
+    <meta name="site-kind" content="software">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="stylesheet" href="/static/app.css">
     <title>Sổ hóa đơn</title>
   </head>
@@ -12,7 +15,7 @@
       <div class="page-heading"><h1>Sổ hóa đơn</h1><a class="button" href="/upload">Tải ảnh hóa đơn</a></div>
 
       <section aria-labelledby="drafts-heading">
-        <h2 id="drafts-heading">Nháp</h2>
+        <h2 id="drafts-heading">Nháp <small>{{ drafts|length }}</small></h2>
         {% if drafts %}
           <ul class="invoice-list">
             {% for invoice in drafts %}
@@ -34,7 +37,7 @@
         {% endif %}
       </section>
       <section aria-labelledby="committed-heading">
-        <h2 id="committed-heading">Hóa đơn đã ghi nhận</h2>
+        <h2 id="committed-heading">Hóa đơn đã ghi nhận <small>{{ committed|length }}</small></h2>
         {% if committed %}
           <ul class="invoice-list">
             {% for invoice in committed %}

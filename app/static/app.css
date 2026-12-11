@@ -751,3 +751,36 @@ input[inputmode=numeric], input[inputmode=decimal], .line-total { text-align: ri
  .line-filters { padding: 16px; }
  .lines-page .page-heading h1 { font-size: 28px; }
 }
+
+/* Ledger surfaces and typography across the signed-in workspace. */
+:root { --canvas: #f4f5f0; --accent: #165646; --ink: #162f2a; }
+.app-header { background: #153e39; color: white; border: 0; }
+.app-header a { color: #deebe4; }
+.app-header a[aria-current] { color: white; border-color: #bce79c; }
+.app-header .button-secondary { background: transparent; border-color: #81a49a; color: white; }
+h1 { font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 620; letter-spacing: -.045em; }
+.home-page .page-heading { background: #e3ecdb; padding: clamp(20px, 4vw, 48px); border-radius: 16px; }
+.home-page section { background: var(--paper); border: 1px solid var(--border); border-radius: 12px; margin: 16px 0; padding: 20px 24px; }
+.home-page section h2 { margin: 0; display: flex; align-items: center; gap: 12px; }
+.home-page section h2 small { background: #e6eee5; padding: 2px 10px; border-radius: 1em; font-size: 14px; }
+.home-page section > p { margin-bottom: 0; color: var(--muted); }
+.home-page .invoice-list { border: 0; border-top: 1px solid var(--border); border-radius: 0; margin-bottom: 0; }
+.home-page .invoice-list li { padding-inline: 0; }
+.login-page, .upload-form, #review-form, .line-filters { border-top: 4px solid var(--accent); }
+.login-page { padding: 32px; margin-top: min(14vh, 120px); border-radius: 12px; background: var(--paper); box-shadow: 0 10px 36px #16392c0d; }
+.login-page .brand { margin-top: 0; }
+@media (max-width: 1024px) {
+ input:not([type=radio]), select, textarea { min-width: 0; max-width: 100%; font-size: 16px; }
+ main { padding-bottom: max(32px, env(safe-area-inset-bottom)); }
+ .app-header { padding-inline: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+ .photo-dialog { max-height: 95dvh; }
+}
+@media (max-width: 600px) {
+ .page-heading .button { width: 100%; }
+ .home-page section { padding: 16px; }
+ .login-page { padding: 24px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+ @keyframes reveal-heading { from { opacity: .4; transform: translateY(4px); } }
+ main h1 { animation: reveal-heading 180ms ease-out; }
+}
