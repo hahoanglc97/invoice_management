@@ -717,3 +717,24 @@ input, select, textarea { border-radius: 8px; min-height: 44px; }
  .app-header { gap: 8px; }
  .app-header nav { gap: 16px; }
 }
+
+.review-layout { grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); gap: 24px; }
+.review-layout > div { min-width: 0; }
+.review-panel { background: var(--paper); }
+#review-form, .committed-header, .committed-lines { background: var(--paper); padding: 24px; border-radius: 8px; }
+.photo-stage { background: #e4eaec; border-color: var(--border); }
+.photo-controls { background: var(--paper); padding: 12px; }
+.photo-controls button, .button-secondary { min-height: 44px; }
+.photo-controls [data-open-photo] { color: var(--accent); background: var(--paper); border-color: var(--border); }
+input[inputmode=numeric], input[inputmode=decimal], .line-total { text-align: right; font-variant-numeric: tabular-nums; }
+.field:has(> .ai-highlight) > label::after { content: " · AI"; color: var(--accent); font-size: 12px; }
+.line-row { border-color: var(--border); border-radius: 8px; }
+.line-total { border-top: 1px solid var(--border); padding-top: 16px; font-size: 20px; }
+.form-actions { display: flex; justify-content: flex-end; gap: 12px; position: static; width: auto; }
+.invoice-actions { border-top: 1px solid var(--border); padding-top: 24px; margin-top: 32px; }
+.invoice-actions form[action$="/delete"] button { color: var(--error); }
+@media (max-width: 900px) {
+ .review-layout { grid-template-columns: minmax(0, 1fr); }
+ #review-form, .committed-header, .committed-lines { padding: 16px; }
+ .form-actions { flex-wrap: wrap; }
+}

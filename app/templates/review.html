@@ -7,6 +7,7 @@
     <title>{% if invoice['status'] == 'committed' %}Hóa đơn đã ghi nhận{% else %}Rà soát hóa đơn{% endif %} · Sổ hóa đơn</title>
   </head>
   <body>
+    {% include "navigation.html" %}
     <main class="review-page">
       <p><a href="/">Quay lại danh sách hóa đơn</a></p>
       <h1>{% if invoice['status'] == 'committed' %}Hóa đơn · Đã ghi nhận{% else %}Rà soát hóa đơn{% endif %}</h1>
@@ -168,7 +169,7 @@
                 </p>
               </section>
               <div class="form-actions">
-                <button type="submit" name="action" value="save">Lưu nháp</button>
+                <button type="submit" class="button-secondary" name="action" value="save">Lưu nháp</button>
                 <button type="submit" name="action" value="commit">Ghi nhận</button>
               </div>
             </form>
