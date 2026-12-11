@@ -112,7 +112,7 @@
                   <h2 id="lines-heading">Dòng hàng</h2>
                   <button type="button" id="add-line" class="button-secondary">Thêm dòng</button>
                 </div>
-                {% if invoice['extraction_status'] == 'skipped' and not extraction %}<p>Chưa có dòng hàng. Thêm dòng để bắt đầu.</p>{% endif %}
+                {% if invoice['extraction_status'] == 'skipped' and not lines %}<p>Chưa có dòng hàng. Thêm dòng để bắt đầu.</p>{% endif %}
                 {% if errors.get('lines') %}<p role="alert">{{ errors['lines'] }}</p>{% endif %}
                 <div id="lines-list">
                   {% for line in form['lines'] %}
