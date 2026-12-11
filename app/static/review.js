@@ -1,4 +1,71 @@
 (() => {
+  const photoDialog = document.getElementById("photo-dialog");
+  const photoDetails = document.querySelector(".photo-details");
+  const narrowScreen = window.matchMedia("(max-width: 900px)");
+  if (photoDetails) {
+    const keepPhotoVisible = () => {
+      if (!narrowScreen.matches) photoDetails.open = true;
+    };
+    keepPhotoVisible();
+    narrowScreen.addEventListener("change", keepPhotoVisible);
+
+    document.querySelectorAll("[data-photo-stage]").forEach((stage) => {
+      const image = stage.querySelector("[data-photo-image]");
+      const controls = stage.parentElement.querySelector(".photo-controls") || stage.nextElementSibling;
+      const range = controls.querySelector("[data-zoom-range]");
+      const setZoom = (value) => {
+        const scale = Math.max(Number(range.min), Math.min(Number(range.max), Number(value)));
+        range.value = scale.toFixed(1);
+        if (scale === 1) {
+          image.style.width = "";
+          image.style.maxWidth = "";
+          image.style.maxHeight = "";
+        } else {
+          image.style.width = `${scale * 100}%`;
+          image.style.maxWidth = "none";
+          image.style.maxHeight = "none";
+        }
+        stage.dataset.zoom = String(scale);
+      };
+      range.addEventListener("input", () => setZoom(range.value));
+      controls.querySelectorAll("[data-zoom-step]").forEach((button) => {
+        button.addEventListener("click", () => setZoom(Number(range.value) + Number(button.dataset.zoomStep)));
+      });
+      controls.querySelector("[data-zoom-reset]").addEventListener("click", () => {
+        setZoom(1);
+        stage.scrollTo({ left: 0, top: 0 });
+      });
+      let dragStart;
+      let dragged = false;
+      stage.addEventListener("pointerdown", (event) => {
+        if (event.target !== image || stage.dataset.zoom === "1") return;
+        dragStart = { x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop };
+        dragged = false;
+        stage.setPointerCapture(event.pointerId);
+      });
+      stage.addEventListener("pointermove", (event) => {
+        if (!dragStart) return;
+        const dx = event.clientX - dragStart.x;
+        const dy = event.clientY - dragStart.y;
+        if (Math.abs(dx) + Math.abs(dy) > 4) dragged = true;
+        stage.scrollLeft = dragStart.left - dx;
+        stage.scrollTop = dragStart.top - dy;
+      });
+      const endDrag = () => { dragStart = null; };
+      stage.addEventListener("pointerup", endDrag);
+      stage.addEventListener("pointercancel", endDrag);
+      image.addEventListener("click", () => {
+        if (dragged) {
+          dragged = false;
+          return;
+        }
+        if (photoDialog && !photoDialog.open) photoDialog.showModal();
+      });
+      setZoom(range.value);
+    });
+    document.querySelector("[data-open-photo]")?.addEventListener("click", () => photoDialog?.showModal());
+  }
+
   const form = document.getElementById("review-form");
   if (!form) return;
 

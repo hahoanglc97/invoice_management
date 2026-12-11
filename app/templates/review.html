@@ -12,21 +12,24 @@
       <h1>{% if invoice['status'] == 'committed' %}Hóa đơn · Đã ghi nhận{% else %}Rà soát hóa đơn{% endif %}</h1>
       {% if invoice['status'] == 'draft' %}<p class="invoice-state">Nháp</p>{% endif %}
       <p class="upload-name">{{ invoice['original_upload_name'] }}</p>
-      <div class="invoice-actions">
-        {% if invoice['status'] == 'committed' %}
-          <form method="post" action="/invoices/{{ invoice['id'] }}/reopen">
-            <button type="submit">Mở lại để chỉnh sửa</button>
-          </form>
-        {% endif %}
-        <form method="post" action="/invoices/{{ invoice['id'] }}/delete"
-              onsubmit="return confirm('Xóa hóa đơn và toàn bộ ảnh? Không thể khôi phục.')">
-          <button type="submit" class="button-secondary">Xóa hóa đơn</button>
-        </form>
-      </div>
 
       <div class="review-layout">
         <figure class="invoice-photo">
-          <img src="/invoices/{{ invoice['id'] }}/image" alt="Ảnh hóa đơn">
+          <details class="photo-details" open>
+            <summary>Ảnh hóa đơn <span>Chạm để thu gọn hoặc mở ảnh lớn</span></summary>
+            <div class="photo-content">
+              <div class="photo-stage" data-photo-stage>
+                <img src="/invoices/{{ invoice['id'] }}/image" alt="Ảnh hóa đơn" data-photo-image>
+              </div>
+              <div class="photo-controls" aria-label="Điều khiển ảnh">
+                <button type="button" class="button-secondary" data-zoom-step="-0.25" aria-label="Thu nhỏ ảnh">−</button>
+                <label>Thu phóng <input type="range" min="1" max="3" value="1" step="0.1" data-zoom-range aria-label="Mức phóng ảnh"></label>
+                <button type="button" class="button-secondary" data-zoom-step="0.25" aria-label="Phóng to ảnh">+</button>
+                <button type="button" class="button-secondary" data-zoom-reset>Đặt lại</button>
+                <button type="button" data-open-photo>Toàn màn hình</button>
+              </div>
+            </div>
+          </details>
           <figcaption><a href="/invoices/{{ invoice['id'] }}/original">Tải ảnh gốc</a></figcaption>
         </figure>
 
@@ -185,7 +188,33 @@
           {% endif %}
         </div>
       </div>
+      <div class="invoice-actions">
+        {% if invoice['status'] == 'committed' %}
+          <form method="post" action="/invoices/{{ invoice['id'] }}/reopen">
+            <button type="submit">Mở lại để chỉnh sửa</button>
+          </form>
+        {% endif %}
+        <form method="post" action="/invoices/{{ invoice['id'] }}/delete"
+              onsubmit="return confirm('Xóa hóa đơn và toàn bộ ảnh? Không thể khôi phục.')">
+          <button type="submit" class="button-secondary">Xóa hóa đơn</button>
+        </form>
+      </div>
     </main>
+    <dialog class="photo-dialog" id="photo-dialog" aria-label="Ảnh hóa đơn phóng lớn">
+      <div class="photo-dialog-heading">
+        <strong>Ảnh hóa đơn</strong>
+        <form method="dialog"><button type="submit" class="button-secondary">Đóng</button></form>
+      </div>
+      <div class="photo-stage photo-stage-dialog" data-photo-stage>
+        <img src="/invoices/{{ invoice['id'] }}/image" alt="Ảnh hóa đơn phóng lớn" data-photo-image>
+      </div>
+      <div class="photo-controls" aria-label="Điều khiển ảnh phóng lớn">
+        <button type="button" class="button-secondary" data-zoom-step="-0.25" aria-label="Thu nhỏ ảnh">−</button>
+        <label>Thu phóng <input type="range" min="1" max="5" value="1" step="0.1" data-zoom-range aria-label="Mức phóng ảnh"></label>
+        <button type="button" class="button-secondary" data-zoom-step="0.25" aria-label="Phóng to ảnh">+</button>
+        <button type="button" class="button-secondary" data-zoom-reset>Đặt lại</button>
+      </div>
+    </dialog>
     {% if invoice['extraction_status'] in ['pending', 'running'] %}
       <script>
         const statusPath = "/invoices/{{ invoice['id'] }}/status";
@@ -199,8 +228,6 @@
         }, 2500);
       </script>
     {% endif %}
-    {% if invoice['status'] == 'draft' %}
-      <script src="/static/review.js" defer></script>
-    {% endif %}
+    <script src="/static/review.js" defer></script>
   </body>
 </html>

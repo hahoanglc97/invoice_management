@@ -175,11 +175,92 @@ li {
   margin: 0;
 }
 
-.invoice-photo img {
+.photo-details > summary {
+  display: none;
+}
+
+.photo-content {
+  min-width: 0;
+}
+
+.photo-stage {
+  max-height: calc(100vh - 10rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #d7dfda;
+  background: #eef1ef;
+  touch-action: pan-x pan-y;
+}
+
+.photo-stage img {
   width: 100%;
-  max-height: calc(100vh - 5rem);
+  max-height: 68vh;
+  max-width: 100%;
+  height: auto;
   object-fit: contain;
-  object-position: top left;
+  object-position: top center;
+  cursor: zoom-in;
+}
+
+.photo-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.photo-controls label {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  white-space: nowrap;
+}
+
+.photo-controls input[type="range"] {
+  width: 8rem;
+  accent-color: #315b50;
+}
+
+.photo-dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 1rem;
+  border: 0;
+  background: #202b30;
+  color: #fff;
+}
+
+.photo-dialog::backdrop {
+  background: #101719eF;
+}
+
+.photo-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.photo-stage-dialog {
+  height: calc(100dvh - 7rem);
+  max-height: none;
+  border-color: #62716b;
+  background: #101719;
+}
+
+.photo-stage-dialog img {
+  max-height: none;
+}
+
+.photo-dialog .photo-controls {
+  justify-content: center;
 }
 
 .upload-name {
@@ -189,6 +270,15 @@ li {
 
 .review-form-column {
   min-width: 0;
+}
+
+.invoice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid #d8dfdc;
 }
 
 .ai-highlight {
@@ -415,6 +505,12 @@ li {
   background: #dce7df;
 }
 
+.lines-table th:nth-child(1),
+.lines-table td:nth-child(1) {
+  width: 7.25rem;
+  min-width: 7.25rem;
+}
+
 @media (max-width: 900px) {
   .review-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -425,9 +521,73 @@ li {
     position: static;
   }
 
-  .invoice-photo img {
-    max-height: 55vh;
+  .photo-details > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid #d8dfdc;
+    font-weight: 650;
+    cursor: pointer;
+    list-style-position: inside;
+  }
+
+  .photo-details > summary span {
+    color: #52605b;
+    font-size: 0.85rem;
+    font-weight: 400;
+  }
+
+  .photo-stage {
+    max-height: 48vh;
+  }
+
+  .photo-stage img {
+    max-height: 48vh;
     margin: 0 auto;
+  }
+
+  .photo-controls {
+    gap: 0.35rem;
+  }
+
+  .photo-controls label {
+    flex: 1 0 10rem;
+  }
+
+  .photo-controls input[type="range"] {
+    flex: 1;
+    width: auto;
+  }
+
+  .lines-table th:nth-child(1),
+  .lines-table td:nth-child(1) {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: #fff;
+  }
+
+  .lines-table thead th:nth-child(1) {
+    z-index: 3;
+    background: #edf2ee;
+  }
+
+  .lines-table th:nth-child(4),
+  .lines-table td:nth-child(4) {
+    position: sticky;
+    left: 7.25rem;
+    z-index: 2;
+    min-width: 9rem;
+    background: #fff;
+    box-shadow: 0.25rem 0 0.35rem -0.3rem #202b30;
+  }
+
+  .lines-table thead th:nth-child(4) {
+    z-index: 3;
+    background: #edf2ee;
   }
 }
 
@@ -444,6 +604,46 @@ li {
 
   .section-heading {
     align-items: flex-start;
+  }
+
+  .line-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    margin: 0.75rem 0 1rem;
+    padding: 0.9rem;
+    border: 1px solid #d7dfda;
+    border-radius: 0.35rem;
+    background: #f7f9f7;
+  }
+
+  .line-row legend {
+    padding: 0 0.25rem;
+  }
+
+  .line-row .field {
+    margin: 0;
+  }
+
+  .line-filters {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.75rem;
+  }
+
+  .photo-controls > button {
+    width: auto;
+  }
+
+  .photo-controls > [data-open-photo] {
+    flex: 1 1 100%;
+  }
+
+  .photo-stage-dialog {
+    height: calc(100dvh - 9rem);
+  }
+
+  .photo-dialog {
+    padding: 0.65rem;
   }
 }
 
