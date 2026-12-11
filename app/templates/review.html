@@ -12,6 +12,17 @@
       <h1>{% if invoice['status'] == 'committed' %}Hóa đơn · Đã ghi nhận{% else %}Rà soát hóa đơn{% endif %}</h1>
       {% if invoice['status'] == 'draft' %}<p class="invoice-state">Nháp</p>{% endif %}
       <p class="upload-name">{{ invoice['original_upload_name'] }}</p>
+      <div class="invoice-actions">
+        {% if invoice['status'] == 'committed' %}
+          <form method="post" action="/invoices/{{ invoice['id'] }}/reopen">
+            <button type="submit">Mở lại để chỉnh sửa</button>
+          </form>
+        {% endif %}
+        <form method="post" action="/invoices/{{ invoice['id'] }}/delete"
+              onsubmit="return confirm('Xóa hóa đơn và toàn bộ ảnh? Không thể khôi phục.')">
+          <button type="submit" class="button-secondary">Xóa hóa đơn</button>
+        </form>
+      </div>
 
       <div class="review-layout">
         <figure class="invoice-photo">

@@ -84,6 +84,36 @@ def list_invoices(settings: Settings) -> list[sqlite3.Row]:
         connection.close()
 
 
+def reopen_invoice(settings: Settings, invoice_id: str) -> bool:
+    connection = connect_database(settings.data_dir)
+    try:
+        cursor = connection.execute(
+            """UPDATE invoices SET status = 'draft', committed_at = NULL,
+               updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'committed'""",
+            (invoice_id,),
+        )
+        connection.commit()
+        return cursor.rowcount == 1
+    finally:
+        connection.close()
+
+
+def delete_invoice(settings: Settings, invoice_id: str) -> bool:
+    connection = connect_database(settings.data_dir)
+    try:
+        invoice = connection.execute(
+            "SELECT image_file_name FROM invoices WHERE id = ?", (invoice_id,)
+        ).fetchone()
+        if invoice is None:
+            return False
+        connection.execute("DELETE FROM invoices WHERE id = ?", (invoice_id,))
+        connection.commit()
+    finally:
+        connection.close()
+    shutil.rmtree(settings.data_dir / "invoices" / invoice["image_file_name"], ignore_errors=True)
+    return True
+
+
 def recover_interrupted_extractions(settings: Settings) -> None:
     connection = connect_database(settings.data_dir)
     try:

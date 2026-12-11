@@ -19,6 +19,7 @@ from app.invoices import (
     asset_path,
     commit_draft,
     create_draft,
+    delete_invoice,
     create_product,
     create_supplier,
     extraction_status,
@@ -27,6 +28,7 @@ from app.invoices import (
     parse_review_form,
     recover_interrupted_extractions,
     review_data,
+    reopen_invoice,
     run_extraction,
     save_draft,
     search_catalog,
@@ -234,6 +236,21 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
                 return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
         data = submitted_review_data(configured, invoice_id, values, errors)
         return templates.TemplateResponse(request, "review.html", data, status_code=422)
+
+    @app.post("/invoices/{invoice_id}/reopen")
+    async def reopen_committed_invoice(invoice_id: str):
+        invoice = find_invoice(configured, invoice_id)
+        if invoice is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
+        if invoice["status"] != "committed" or not reopen_invoice(configured, invoice_id):
+            raise HTTPException(status_code=409, detail="Chỉ có thể mở lại hóa đơn đã ghi nhận.")
+        return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
+
+    @app.post("/invoices/{invoice_id}/delete")
+    async def remove_invoice(invoice_id: str):
+        if not delete_invoice(configured, invoice_id):
+            raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
+        return RedirectResponse("/", status_code=303)
 
     @app.get("/invoices/{invoice_id}/status")
     async def invoice_extraction_status(invoice_id: str):

@@ -305,3 +305,82 @@ def test_total_mismatch_and_duplicate_warnings_do_not_block_commit(app_factory):
         assert "Tổng dòng hàng khác tổng hóa đơn" in review.text
         assert f'href="/invoices/' in review.text
         assert "Trùng số hóa đơn" in review.text
+
+
+def test_reopen_returns_committed_invoice_to_draft(app_factory):
+    with signed_in(app_factory) as (_app, client):
+        supplier_id, product_id = create_catalog(client)
+        invoice_id = upload(client)
+        client.post(
+            f"/invoices/{invoice_id}",
+            data={
+                "action": "commit", "supplier_id": str(supplier_id),
+                "supplier_text": "Nhà cung cấp A", "number": "REOPEN-1",
+                "invoice_date": "2026-12-10", "printed_total": "100", "note": "",
+                **line_form(product_id, quantity="1", price="100", amount="100"),
+            },
+            follow_redirects=False,
+        )
+
+        reopened = client.post(f"/invoices/{invoice_id}/reopen", follow_redirects=False)
+        review = client.get(f"/invoices/{invoice_id}")
+        home = client.get("/")
+
+        assert reopened.status_code == 303
+        assert reopened.headers["location"] == f"/invoices/{invoice_id}"
+        assert "Rà soát hóa đơn" in review.text
+        assert "Nháp" in review.text
+        assert 'name="action" value="commit"' in review.text
+        assert "Chưa có hóa đơn đã ghi nhận." in home.text
+        assert f'href="/invoices/{invoice_id}"' in home.text
+
+
+def test_delete_removes_draft_and_committed_invoice_images(app_factory):
+    with signed_in(app_factory) as (_app, client):
+        supplier_id, product_id = create_catalog(client)
+        draft_id = upload(client)
+        committed_id = upload(client)
+        client.post(
+            f"/invoices/{committed_id}",
+            data={
+                "action": "commit", "supplier_id": str(supplier_id),
+                "supplier_text": "Nhà cung cấp A", "number": "DELETE-1",
+                "invoice_date": "2026-12-10", "printed_total": "100", "note": "",
+                **line_form(product_id, quantity="1", price="100", amount="100"),
+            },
+            follow_redirects=False,
+        )
+
+        for invoice_id in (draft_id, committed_id):
+            deleted = client.post(f"/invoices/{invoice_id}/delete", follow_redirects=False)
+            assert deleted.status_code == 303
+            assert deleted.headers["location"] == "/"
+            assert client.get(f"/invoices/{invoice_id}").status_code == 404
+            assert client.get(f"/invoices/{invoice_id}/image").status_code == 404
+            assert client.get(f"/invoices/{invoice_id}/original").status_code == 404
+        assert "invoice.jpg" not in client.get("/").text
+
+
+def test_reopen_and_delete_require_signed_in_owner(app_factory):
+    with signed_in(app_factory) as (_app, client):
+        supplier_id, product_id = create_catalog(client)
+        invoice_id = upload(client)
+        client.post(
+            f"/invoices/{invoice_id}",
+            data={
+                "action": "commit", "supplier_id": str(supplier_id),
+                "supplier_text": "Nhà cung cấp A", "number": "AUTH-1",
+                "invoice_date": "2026-12-10", "printed_total": "100", "note": "",
+                **line_form(product_id, quantity="1", price="100", amount="100"),
+            },
+            follow_redirects=False,
+        )
+        client.post("/logout")
+
+        reopen = client.post(f"/invoices/{invoice_id}/reopen", follow_redirects=False)
+        delete = client.post(f"/invoices/{invoice_id}/delete", follow_redirects=False)
+
+        assert reopen.status_code == delete.status_code == 303
+        assert reopen.headers["location"] == delete.headers["location"] == "/login"
+        client.post("/login", data={"password": "correct horse battery staple"})
+        assert "Hóa đơn · Đã ghi nhận" in client.get(f"/invoices/{invoice_id}").text
