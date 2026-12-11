@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/app.css">
+    <title>Dòng hàng đã ghi nhận · Sổ hóa đơn</title>
+  </head>
+  <body>
+    <main class="lines-page">
+      <p><a href="/">Quay lại danh sách hóa đơn</a></p>
+      <h1>Dòng hàng đã ghi nhận</h1>
+      <form class="line-filters" method="get" action="/lines">
+        <div class="field">
+          <label for="filter-from">Từ ngày</label>
+          <input id="filter-from" type="date" name="from" value="{{ date_from }}">
+        </div>
+        <div class="field">
+          <label for="filter-to">Đến ngày</label>
+          <input id="filter-to" type="date" name="to" value="{{ date_to }}">
+        </div>
+        <div class="field">
+          <label for="filter-supplier">Nhà cung cấp</label>
+          <select id="filter-supplier" name="supplier">
+            <option value="">Tất cả</option>
+            {% for option in suppliers %}
+              <option value="{{ option['id'] }}" {% if supplier_filter == option['id']|string %}selected{% endif %}>{{ option['name'] }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="filter-product">Sản phẩm</label>
+          <select id="filter-product" name="product">
+            <option value="">Tất cả</option>
+            {% for option in products %}
+              <option value="{{ option['id'] }}" {% if product_filter == option['id']|string %}selected{% endif %}>{{ option['name'] }} · {{ option['unit'] }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="filter-query">Tìm nhanh</label>
+          <input id="filter-query" type="search" name="q" value="{{ quick_query }}">
+        </div>
+        <button type="submit">Lọc</button>
+      </form>
+      <nav class="line-periods" aria-label="Khoảng thời gian">
+        <a href="{{ this_month_url }}">Tháng này</a>
+        <a href="{{ previous_month_url }}">Tháng trước</a>
+        <a href="/lines.xlsx?{{ export_query }}">Tải Excel (.xlsx)</a>
+      </nav>
+      <p class="line-report-total">Tổng thành tiền: <strong>{{ total|money }} đ</strong></p>
+      <div class="line-table-scroll">
+        <table class="lines-table" id="lines-table">
+          <thead>
+            <tr>
+              {% for heading in ["Ngày", "Nhà cung cấp", "Hóa đơn", "Sản phẩm", "Tên in", "Số lượng", "Đơn vị", "Đơn giá (đ)", "Thành tiền (đ)"] %}
+                <th scope="col"><button type="button" class="sort-column" data-column="{{ loop.index0 }}">{{ heading }}</button></th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <td data-sort="{{ row['invoice_date'] }}">{{ row['invoice_date']|invoice_date }}</td>
+                <td data-sort="{{ row['supplier_name'] or '' }}">{{ row['supplier_name'] or '—' }}</td>
+                <td data-sort="{{ row['invoice_number'] }}"><a href="/invoices/{{ row['invoice_id'] }}">{{ row['invoice_number'] or row['original_upload_name'] }}</a></td>
+                <td data-sort="{{ row['product_name'] or '' }}">{{ row['product_name'] or '—' }}</td>
+                <td data-sort="{{ row['printed_name'] }}">{{ row['printed_name'] }}</td>
+                <td data-sort="{{ row['quantity'] or '' }}">{{ row['quantity'] or '—' }}</td>
+                <td data-sort="{{ row['unit'] }}">{{ row['unit'] or '—' }}</td>
+                <td data-sort="{{ row['unit_price'] if row['unit_price'] is not none else '' }}">{{ row['unit_price']|money }}</td>
+                <td data-sort="{{ row['amount'] if row['amount'] is not none else '' }}">{{ row['amount']|money }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="9">Không có dòng hàng phù hợp.</td></tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr><th colspan="8" scope="row">Tổng</th><td>{{ total|money }} đ</td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </main>
+    <script>
+      document.querySelectorAll(".sort-column").forEach((button) => {
+        button.addEventListener("click", () => {
+          const table = document.getElementById("lines-table");
+          const body = table.tBodies[0];
+          const column = Number(button.dataset.column);
+          const descending = button.dataset.direction !== "desc";
+          table.querySelectorAll(".sort-column").forEach((item) => delete item.dataset.direction);
+          button.dataset.direction = descending ? "desc" : "asc";
+          [...body.rows]
+            .sort((left, right) => {
+              const a = left.cells[column]?.dataset.sort || "";
+              const b = right.cells[column]?.dataset.sort || "";
+              return a.localeCompare(b, "vi", { numeric: true }) * (descending ? -1 : 1);
+            })
+            .forEach((row) => body.append(row));
+        });
+      });
+    </script>
+  </body>
+</html>

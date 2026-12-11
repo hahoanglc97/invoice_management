@@ -1,0 +1,1 @@
+"""Minimal invoice manager application."""

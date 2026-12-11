@@ -1,122 +1,40 @@
-x-operations: &operations
-  OCR_MODE: ${OCR_MODE:-ocr_first}
-  EXTRACTION_PRIVACY: ${EXTRACTION_PRIVACY:-text_only}
-  OPENAI_QUERY_MODEL: ${OPENAI_QUERY_MODEL:-}
-  OPENAI_TEXT_MODEL: ${OPENAI_TEXT_MODEL:-}
-  OPENAI_VISION_MODEL: ${OPENAI_VISION_MODEL:-}
-  OPENAI_INPUT_USD_PER_MTOK: ${OPENAI_INPUT_USD_PER_MTOK:-}
-  OPENAI_OUTPUT_USD_PER_MTOK: ${OPENAI_OUTPUT_USD_PER_MTOK:-}
-  AI_MONTHLY_BUDGET_USD: ${AI_MONTHLY_BUDGET_USD:-5}
-
-x-backend: &backend
-  image: ${BACKEND_IMAGE:-invoice-manager-backend:local}
-  build:
-    context: .
-    dockerfile: backend/Dockerfile
-  environment:
-    <<: *operations
-    APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
-    PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:8080}
-    SESSION_HOURS: ${SESSION_HOURS:-12}
-    TZ: Asia/Ho_Chi_Minh
-  volumes:
-    - invoices:/data
-  init: true
-  restart: unless-stopped
-  depends_on:
-    db:
-      condition: service_healthy
-  logging: &logging
-    driver: json-file
-    options:
-      max-size: 5m
-      max-file: "2"
-
 services:
-  web:
-    image: ${WEB_IMAGE:-invoice-manager-web:local}
+  app:
     build:
       context: .
-      dockerfile: frontend/Dockerfile
+      dockerfile: Dockerfile
+      target: runtime
     ports:
-      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
-    depends_on:
-      api:
-        condition: service_started
-    restart: unless-stopped
-    mem_limit: 128m
-    cpus: 0.25
-    logging: *logging
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
-      interval: 15s
-      timeout: 3s
-      retries: 3
-
-  api:
-    <<: *backend
-    mem_limit: 512m
-    cpus: 1
-    healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/ready', timeout=6)"]
-      interval: 15s
-      timeout: 7s
-      retries: 3
-      start_period: 15s
-
-  worker:
-    <<: *backend
-    command: ["python", "-m", "app.worker"]
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8000}:8000"
     environment:
-      <<: *operations
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
-      TZ: Asia/Ho_Chi_Minh
-      OMP_THREAD_LIMIT: 2
-      OMP_NUM_THREADS: 2
-      OPENBLAS_NUM_THREADS: 1
-      MKL_NUM_THREADS: 1
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-    mem_limit: 1280m
-    cpus: 1.75
-    healthcheck:
-      test: ["CMD", "python", "-c", "from app.worker import heartbeat_recent; raise SystemExit(not heartbeat_recent())"]
-      interval: 15s
-      timeout: 3s
-      retries: 3
-
-  db:
-    image: postgres:16-bookworm
-    environment:
-      POSTGRES_USER: invoice_owner
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
-      POSTGRES_DB: invoices
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
-      TZ: Asia/Ho_Chi_Minh
-    command:
-      - postgres
-      - -c
-      - shared_buffers=128MB
-      - -c
-      - effective_cache_size=512MB
-      - -c
-      - work_mem=4MB
-      - -c
-      - maintenance_work_mem=64MB
-      - -c
-      - max_connections=20
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:-}
+      SECRET_KEY: ${SECRET_KEY:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-auto}
+      SESSION_DAYS: ${SESSION_DAYS:-30}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      APP_PORT: ${APP_PORT:-8000}
+      APP_BIND: ${APP_BIND:-127.0.0.1}
+      DATA_DIR: /app/data
     volumes:
-      - postgres:/var/lib/postgresql/data
-      - ./infrastructure/postgres/10-runtime-role.sh:/docker-entrypoint-initdb.d/10-runtime-role.sh:ro
+      - ./data:/app/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U invoice_owner -d invoices"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     restart: unless-stopped
-    mem_limit: 640m
-    cpus: 1
-    logging: *logging
 
-volumes:
-  invoices:
-  postgres:
+  test:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    environment:
+      APP_PASSWORD_HASH: scrypt:16384:8:1:00000000000000000000000000000000:0000000000000000000000000000000000000000000000000000000000000000
+      SECRET_KEY: tests-only-secret-key-with-at-least-32-bytes
+      DATA_DIR: /tmp/invoice-test-data
