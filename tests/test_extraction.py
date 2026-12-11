@@ -139,7 +139,7 @@ def test_extraction_started_after_review_check_blocks_write(app_factory, monkeyp
         parse_form = main.parse_review_form
 
         def parse_during_retry(form):
-            assert start_extraction(app.state.settings, invoice_id, retry=True)
+            assert start_extraction(app.state.settings, invoice_id, retry=True, confirm_overwrite=True)
             return parse_form(form)
 
         monkeypatch.setattr(main, "parse_review_form", parse_during_retry)
