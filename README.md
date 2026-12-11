@@ -57,6 +57,8 @@ Kiểm thử dùng cơ sở dữ liệu tạm và bộ trích xuất giả; khô
 docker compose run --rm --build test
 ```
 
+Kết quả ngày `2026-12-11`: **66 test đạt**. Bộ test dùng extractor giả, không gọi DeepSeek; kiểm tra DeepSeek thực tế được ghi ở mục bên dưới.
+
 ## Cập nhật
 
 Trong thư mục dự án, lấy mã mới và dựng lại container:
@@ -82,7 +84,7 @@ Lưu bản sao ở nơi an toàn, tách khỏi máy chạy ứng dụng. Sao lư
 
 ## Kiểm tra DeepSeek thực tế
 
-Bộ kiểm thử tự động không gửi dữ liệu đến DeepSeek. Kiểm tra thủ công đầu cuối với khóa API của chủ cửa hàng và một ảnh hóa đơn chụp bằng điện thoại vẫn cần được thực hiện trên môi trường của chủ cửa hàng. Ghi lại ngày, kết quả trích xuất và mọi lỗi tại đây sau khi chạy; hiện chưa có khóa API hoặc ảnh thật trong môi trường phát triển để thực hiện bước này.
+Bộ kiểm thử tự động không gửi dữ liệu đến DeepSeek. Kiểm tra thủ công đầu cuối ngày `2026-12-11` dùng khóa API trong `.env` và ảnh điện thoại `IMG_6913.HEIC`. Upload trả HTTP 303, trạng thái trích xuất là `done`, trang xem hóa đơn và ảnh JPEG đều trả HTTP 200. Khóa API và nội dung hóa đơn không được ghi vào tài liệu này.
 
 ## Cấu hình
 
