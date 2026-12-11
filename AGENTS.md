@@ -4,7 +4,6 @@ A purchase-invoice tool for one Vietnamese store and one owner. It has a single 
 
 - [docs/SPEC_REWRITE_MINIMAL.md](docs/SPEC_REWRITE_MINIMAL.md) is the owner-approved plan (2026-12-10) and the source of truth for scope, data model, routes and tests. Implementing it is approved.
 - [GLOSSARY.md](GLOSSARY.md) defines the domain terms. Use them in code, UI and docs. Decisions live in [docs/adr/](docs/adr/).
-- Current state: `backend/`, `frontend/`, `infrastructure/`, `scripts/`, `compose.yaml` and `Makefile` still hold the old four-service implementation. Read it for prior art as the spec lists, then replace it with the new single-container app. Git history keeps the old design.
 - Do not reintroduce chat, SSE, job queues or workers, audit history, AI budgets, unit conversions, multi-page invoices, automatic commit, user accounts or Postgres unless the owner asks for them.
 
 ## Technical rules
