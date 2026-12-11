@@ -326,9 +326,13 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
             raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
         if invoice["status"] != "draft":
             raise HTTPException(status_code=409, detail="Chỉ có thể trích xuất lại nháp.")
-        if invoice["extraction_json"] and not confirm_overwrite:
-            raise HTTPException(status_code=409, detail="Cần xác nhận trước khi ghi đè dữ liệu nháp.")
-        if not start_extraction(configured, invoice_id, retry=True):
+        try:
+            started = start_extraction(
+                configured, invoice_id, retry=True, confirm_overwrite=confirm_overwrite,
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        if not started:
             raise HTTPException(status_code=409, detail="Hóa đơn chưa thể trích xuất lại.")
         background_tasks.add_task(run_extraction, configured, app.state.extractor, invoice_id)
         return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
