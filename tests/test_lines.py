@@ -178,7 +178,7 @@ def test_calendar_month_keeps_filters_and_exports_matching_report(app_factory, y
         assert sheet.cell(4, 9).value == 300
 
 
-@pytest.mark.parametrize("year,month", [(2024, 13), (0, 2), (10000, 1), ("bad", 2)])
+@pytest.mark.parametrize("year,month", [(2024, 13), (0, 2), (10000, 1), ("bad", 2), ("", 2)])
 def test_calendar_month_rejects_invalid_values(app_factory, year, month):
     with signed_in(app_factory) as (_app, client):
         assert client.get("/lines", params={"period": "month", "year": year, "month": month}).status_code == 422
@@ -200,9 +200,12 @@ def test_date_range_form_keeps_filters_and_recovers_after_correction(app_factory
             _commit(client, supplier_id=supplier_id, product_id=product_id, number=number,
                     invoice_date=day, amount=amount, product="Gạo")
 
-        initial = LineFilterForm(client.get("/lines").text)
+        initial_page = client.get("/lines").text
+        initial = LineFilterForm(initial_page)
+        year_input = re.search(r'<input id="filter-year"[^>]+>', initial_page).group()
+        assert "required" not in year_input
         assert initial.method == "get"
-        params = {**initial.values, "from": "2024-02-29", "to": "2024-02-01",
+        params = {**initial.values, "year": "", "from": "2024-02-29", "to": "2024-02-01",
                   "supplier": str(supplier), "product": str(product), "q": "RANGE"}
         invalid = client.get(initial.action, params=params)
         message = "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."
@@ -228,7 +231,7 @@ def test_date_range_form_keeps_filters_and_recovers_after_correction(app_factory
         assert 'name="to" value="2024-02-29"' in month.text
         assert '<strong>300 đ</strong>' in month.text
 
-        corrected = client.get(form.action, params={**form.values, "from": "2024-02-01", "to": "2024-02-29"})
+        corrected = client.get(form.action, params={**form.values, "year": "", "from": "2024-02-01", "to": "2024-02-29"})
         assert corrected.status_code == 200
         assert 'id="filter-date-error"' not in corrected.text
         assert "RANGE-1" in corrected.text and "RANGE-2" in corrected.text

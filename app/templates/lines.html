@@ -26,7 +26,7 @@
         <div class="line-month-picker">
           <div class="field">
             <label for="filter-year">Năm</label>
-            <input id="filter-year" type="number" name="year" min="1" max="9999" required value="{{ selected_year }}">
+            <input id="filter-year" type="number" name="year" min="1" max="9999" value="{{ selected_year }}">
           </div>
           <div class="field">
             <label for="filter-month">Tháng</label>
@@ -114,6 +114,14 @@
     <script>
       const filterPanel = document.querySelector(".line-filter-panel");
       filterPanel.open = filterPanel.open || !window.matchMedia("(max-width: 600px)").matches;
+
+      document.querySelector(".line-filters").addEventListener("submit", (event) => {
+        if (event.submitter?.value !== "month") return;
+        const year = document.getElementById("filter-year");
+        year.required = true;
+        if (!year.reportValidity()) event.preventDefault();
+        year.required = false;
+      });
 
       document.querySelectorAll(".sort-column").forEach((button) => {
         button.addEventListener("click", () => {
