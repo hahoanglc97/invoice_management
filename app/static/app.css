@@ -862,6 +862,12 @@ h1 { font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 620; letter-spacing: -.0
 .invoice-actions .form-actions { flex-wrap: wrap; }
 .button-danger { border-color: var(--error); color: var(--error); }
 .button-danger:hover { background: #fff1ef; }
+
+.line-row legend { width: 100%; }
+.line-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.line-row .remove-line { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; height: 44px; margin: 0; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.line-row .remove-line:hover { background: #fff1ef; color: var(--error); }
+.remove-line svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 40rem) {
   .invoice-actions { align-items: stretch; flex-direction: column; }
   .invoice-actions .form-actions { flex-direction: row; }

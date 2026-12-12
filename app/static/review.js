@@ -157,7 +157,10 @@
 
   const renumberLines = () => {
     form.querySelectorAll(".line-row").forEach((row, index) => {
-      row.querySelector("legend").textContent = `Dòng ${index + 1}`;
+      row.querySelector(".line-number").textContent = `Dòng ${index + 1}`;
+      const removeButton = row.querySelector(".remove-line");
+      removeButton.setAttribute("aria-label", `Xóa dòng ${index + 1}`);
+      removeButton.title = `Xóa dòng ${index + 1}`;
       row.querySelectorAll(".field").forEach((field) => {
         const input = field.querySelector("input:not([type=hidden])");
         input.id = `line-${index}-${input.name.replace("line_", "")}`;

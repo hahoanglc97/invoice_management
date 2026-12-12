@@ -123,7 +123,14 @@
                     {% set line_index = loop.index0 %}
                     {% set ai = line['ai'] %}
                     <fieldset class="line-row">
-                      <legend>Dòng {{ loop.index }}</legend>
+                      <legend>
+                        <span class="line-heading">
+                          <span class="line-number">Dòng {{ loop.index }}</span>
+                          <button type="button" class="remove-line" aria-label="Xóa dòng {{ loop.index }}" title="Xóa dòng {{ loop.index }}">
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>
+                          </button>
+                        </span>
+                      </legend>
                       <input type="hidden" name="line_product_id" value="{{ line['product_id'] }}">
                       <input type="hidden" name="line_ai_json" value="{{ line.get('ai_json', '{}') }}">
                       <div class="field">
@@ -163,7 +170,6 @@
                                {% if ai.get('amount') is not none and line['amount']|string == ai.get('amount')|string %}class="ai-highlight"{% endif %}>
                         {% if errors.get('lines.' ~ line_index ~ '.amount') %}<small class="field-error">{{ errors['lines.' ~ line_index ~ '.amount'] }}</small>{% endif %}
                       </div>
-                      <button type="button" class="remove-line button-secondary">Xóa dòng</button>
                     </fieldset>
                   {% endfor %}
                 </div>
