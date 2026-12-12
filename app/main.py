@@ -3,7 +3,7 @@ import json
 import math
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from io import BytesIO
@@ -60,6 +60,7 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
     templates = Jinja2Templates(directory="app/templates")
     templates.env.filters["money"] = _format_money
     templates.env.filters["invoice_date"] = _format_invoice_date
+    templates.env.filters["upload_time"] = _format_upload_time
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -390,6 +391,13 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
 
 def _format_money(value: int | None) -> str:
     return "—" if value is None else f"{value:,}".replace(",", ".")
+
+
+def _format_upload_time(value: str) -> str:
+    uploaded = datetime.fromisoformat(value)
+    if uploaded.tzinfo is None:
+        uploaded = uploaded.replace(tzinfo=timezone.utc)
+    return uploaded.astimezone(ZoneInfo("Asia/Ho_Chi_Minh")).strftime("%d/%m/%Y %H:%M:%S")
 
 
 def _format_invoice_date(value: str) -> str:

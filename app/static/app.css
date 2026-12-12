@@ -729,6 +729,9 @@ input, select, textarea { border-radius: 8px; min-height: 44px; }
 .invoice-list { padding: 0; list-style: none; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; }
 .invoice-list li { padding: 20px 24px; display: flex; gap: 16px; justify-content: space-between; overflow-wrap: anywhere; }
 .invoice-list li + li { border-top: 1px solid var(--border); }
+.invoice-identity { display: grid; gap: 6px; min-width: 0; }
+.invoice-details { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.invoice-upload { color: var(--muted); font-weight: 400; }
 .invoice-status { color: var(--muted); }
 .upload-page { max-width: 560px; }
 .upload-form { padding: 24px; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; }
