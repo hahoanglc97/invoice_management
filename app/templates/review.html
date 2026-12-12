@@ -180,7 +180,16 @@
             </dl>
             <ol class="committed-lines">
               {% for line in lines %}
-                <li>{{ line['printed_name'] }} · {{ line['printed_unit'] }} · {{ line['quantity'] }} × {{ line['unit_price'] }} đ = {{ line['amount'] }} đ{% if line['product_name'] %} · {{ line['product_name'] }}{% endif %}</li>
+                <li>
+                  <strong>{{ line['printed_name'] }}</strong>
+                  {% if line['product_name'] %}<p>Sản phẩm: {{ line['product_name'] }}</p>{% endif %}
+                  <dl class="committed-line-values">
+                    <dt>Đơn vị</dt><dd>{{ line['printed_unit'] or '—' }}</dd>
+                    <dt>Số lượng</dt><dd>{{ line['quantity'] if line['quantity'] is not none else '—' }}</dd>
+                    <dt>Đơn giá</dt><dd>{{ line['unit_price']|money }}{% if line['unit_price'] is not none %} đ{% endif %}</dd>
+                    <dt>Thành tiền đã ghi nhận</dt><dd>{{ line['amount']|money }}{% if line['amount'] is not none %} đ{% endif %}</dd>
+                  </dl>
+                </li>
               {% endfor %}
             </ol>
           {% endif %}

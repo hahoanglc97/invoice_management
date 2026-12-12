@@ -1,6 +1,9 @@
 from contextlib import contextmanager
 from io import BytesIO
 import json
+import re
+
+import pytest
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -191,9 +194,51 @@ def test_case_a_printed_amount_wins_and_commit_creates_product_alias(app_factory
         assert response.status_code == 303
         assert "Đã ghi nhận" in review.text
         assert "Tổng dòng hàng khác tổng hóa đơn" not in review.text
-        assert "340000 đ" in review.text
+        assert "340.000 đ" in review.text
         assert "ai-highlight" not in review.text
         assert client.get("/").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("quantity", "price", "amount", "shown_price", "shown_amount"),
+    [
+        ("120", "2.833", "340.000", "2.833 đ", "340.000 đ"),
+        ("2", "", "100", "—", "100 đ"),
+        ("2", "0", "0", "0 đ", "0 đ"),
+    ],
+)
+def test_committed_page_shows_separate_recorded_line_values(
+    app_factory, quantity, price, amount, shown_price, shown_amount
+):
+    with signed_in(app_factory) as (_app, client):
+        invoice_id = upload(client)
+        supplier_id, product_id = create_catalog(client)
+        response = client.post(
+            f"/invoices/{invoice_id}",
+            data={
+                "action": "commit", "supplier_id": str(supplier_id),
+                "supplier_text": "Nhà cung cấp A", "number": "RECORDED",
+                "invoice_date": "2026-12-10", "printed_total": amount, "note": "",
+                **line_form(product_id, quantity=quantity, price=price, amount=amount),
+            },
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        review = client.get(f"/invoices/{invoice_id}")
+        assert review.status_code == 200
+        lines = re.search(r'<ol class="committed-lines">(.*?)</ol>', review.text, re.S).group(1)
+        lines = re.sub(r"\s+", " ", lines)
+
+        for label, value in (
+            ("Số lượng", quantity),
+            ("Đơn giá", shown_price),
+            ("Thành tiền đã ghi nhận", shown_amount),
+        ):
+            assert f"<dt>{label}</dt><dd>{value}</dd>" in lines
+        assert "×" not in lines
+        assert " = " not in lines
+        assert "339.960" not in lines
+        assert "None" not in lines
 
 
 def test_committed_product_alias_prefills_next_matching_extraction(app_factory):

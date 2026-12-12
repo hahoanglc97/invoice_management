@@ -417,6 +417,28 @@ li {
   font-weight: 600;
 }
 
+.committed-lines li + li {
+  margin-top: 1rem;
+}
+
+.committed-lines p {
+  margin: 0.25rem 0;
+}
+
+.committed-line-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+}
+
+.committed-line-values dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .line-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
