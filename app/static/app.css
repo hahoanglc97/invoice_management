@@ -417,6 +417,28 @@ li {
   font-weight: 600;
 }
 
+.committed-lines li + li {
+  margin-top: 1rem;
+}
+
+.committed-lines p {
+  margin: 0.25rem 0;
+}
+
+.committed-line-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+}
+
+.committed-line-values dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .line-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
@@ -526,8 +548,8 @@ li {
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    min-height: 3rem;
-    padding: 0.55rem 0;
+    min-height: 2rem;
+    padding: 0.25rem 0;
     border-bottom: 1px solid #d8dfdc;
     font-weight: 650;
     cursor: pointer;
@@ -535,18 +557,33 @@ li {
   }
 
   .photo-details > summary span {
-    color: #52605b;
-    font-size: 0.85rem;
-    font-weight: 400;
+    display: none;
   }
 
-  .photo-stage {
-    max-height: 48vh;
+  .invoice-photo .photo-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
   }
 
-  .photo-stage img {
-    max-height: 48vh;
-    margin: 0 auto;
+  .invoice-photo .photo-stage,
+  .invoice-photo .photo-stage img {
+    height: 96px;
+    max-height: 96px;
+  }
+
+  .invoice-photo .photo-controls {
+    margin-top: 0;
+    padding: 0;
+  }
+
+  .invoice-photo .photo-controls > :not([data-open-photo]) {
+    display: none;
+  }
+
+  .invoice-photo figcaption {
+    font-size: 0.875rem;
   }
 
   .photo-controls {
@@ -638,8 +675,18 @@ li {
     flex: 1 1 100%;
   }
 
+  .photo-dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
   .photo-stage-dialog {
-    height: calc(100dvh - 9rem);
+    flex: 1;
+    min-height: 0;
+  }
+
+  .photo-dialog .photo-controls {
+    flex-shrink: 0;
   }
 
   .photo-dialog {
@@ -707,9 +754,13 @@ input, select, textarea { border-radius: 8px; min-height: 44px; }
 .invoice-list { padding: 0; list-style: none; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; }
 .invoice-list li { padding: 20px 24px; display: flex; gap: 16px; justify-content: space-between; overflow-wrap: anywhere; }
 .invoice-list li + li { border-top: 1px solid var(--border); }
+.invoice-identity { display: grid; gap: 6px; min-width: 0; }
+.invoice-details { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.invoice-upload { color: var(--muted); font-weight: 400; }
 .invoice-status { color: var(--muted); }
 .upload-page { max-width: 560px; }
 .upload-form { padding: 24px; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; }
+.upload-guidance { margin: 0.4rem 0 0; color: var(--muted); }
 .upload-form input[type=file] { width: 100%; }
 .upload-form button[type=submit] { width: 100%; }
 @media (max-width: 900px) {
@@ -773,7 +824,7 @@ h1 { font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 620; letter-spacing: -.0
  input:not([type=radio]), select, textarea { min-width: 0; max-width: 100%; font-size: 16px; }
  main { padding-bottom: max(32px, env(safe-area-inset-bottom)); }
  .app-header { padding-inline: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)); }
- .photo-dialog { max-height: 95dvh; }
+ .photo-dialog { max-height: 100dvh; }
 }
 @media (max-width: 600px) {
  .page-heading .button { width: 100%; }
@@ -783,4 +834,18 @@ h1 { font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 620; letter-spacing: -.0
 @media (prefers-reduced-motion: no-preference) {
  @keyframes reveal-heading { from { opacity: .4; transform: translateY(4px); } }
  main h1 { animation: reveal-heading 180ms ease-out; }
+}
+
+/* Report controls stay reachable without displacing the phone report. */
+.line-active-range { margin: 1rem 0 0; }
+.line-filter-panel > summary { cursor: pointer; padding: 0.75rem 0; font-weight: 700; }
+.line-month-picker { display: flex; align-items: end; gap: 0.8rem; grid-column: 1 / -1; }
+.line-month-picker .field { flex: 0 1 10rem; min-width: 0; }
+.line-month-picker button { margin: 0; }
+@media (max-width: 600px) {
+  .line-active-range strong { display: block; }
+  .line-month-picker { flex-wrap: wrap; }
+  .line-month-picker .field { flex: 1 1 40%; }
+  .line-month-picker button { width: 100%; }
+  .line-report-total { margin: 0; padding: 0.75rem 0; text-align: left; }
 }

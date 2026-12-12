@@ -39,13 +39,17 @@
 
         <div class="review-form-column">
           <p id="extraction-status" aria-live="polite">
-            {% if invoice['extraction_status'] == 'pending' %}Đang chờ trích xuất. Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
-            {% if invoice['extraction_status'] == 'running' %}Đang trích xuất… Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
-            {% if invoice['extraction_status'] == 'done' %}Đã trích xuất. Kiểm tra thông tin trước khi ghi nhận.{% endif %}
-            {% if invoice['extraction_status'] == 'failed' %}Trích xuất thất bại.{% endif %}
-            {% if invoice['extraction_status'] == 'skipped' %}Đã tắt trích xuất AI. Nhập thông tin hóa đơn.{% endif %}
+            {% if invoice['status'] == 'committed' %}
+              Đã ghi nhận. Mở lại để chỉnh sửa thông tin hóa đơn.
+            {% else %}
+              {% if invoice['extraction_status'] == 'pending' %}Đang chờ trích xuất. Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
+              {% if invoice['extraction_status'] == 'running' %}Đang trích xuất… Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
+              {% if invoice['extraction_status'] == 'done' %}Đã trích xuất. Kiểm tra thông tin trước khi ghi nhận.{% endif %}
+              {% if invoice['extraction_status'] == 'failed' %}Trích xuất thất bại.{% endif %}
+              {% if invoice['extraction_status'] == 'skipped' %}Đã tắt trích xuất AI. Nhập thông tin hóa đơn.{% endif %}
+            {% endif %}
           </p>
-          {% if invoice['extraction_status'] in ['failed', 'done'] %}
+          {% if invoice['status'] == 'draft' and invoice['extraction_status'] in ['failed', 'done'] %}
             {% if invoice['extraction_status'] == 'failed' %}<p role="alert">{{ invoice['extraction_error'] }}</p>{% endif %}
             <form method="post" action="/invoices/{{ invoice['id'] }}/extract"
                   {% if requires_overwrite_confirmation %}onsubmit="return confirm('Trích xuất lại có thể ghi đè thông tin hiện tại. Bạn muốn tiếp tục?')"{% endif %}>
@@ -120,18 +124,18 @@
                       <input type="hidden" name="line_product_id" value="{{ line['product_id'] }}">
                       <input type="hidden" name="line_ai_json" value="{{ line.get('ai_json', '{}') }}">
                       <div class="field">
-                        <label>Tên in trên hóa đơn</label>
-                        <input name="line_printed_name" value="{{ line['printed_name'] }}" data-ai-value="{{ ai.get('name', '') }}"
+                        <label for="line-{{ line_index }}-printed_name">Tên in trên hóa đơn</label>
+                        <input id="line-{{ line_index }}-printed_name" name="line_printed_name" value="{{ line['printed_name'] }}" data-ai-value="{{ ai.get('name', '') }}"
                                {% if ai.get('name') and line['printed_name'] == ai.get('name') %}class="ai-highlight"{% endif %}>
                       </div>
                       <div class="field">
-                        <label>Đơn vị in</label>
-                        <input name="line_printed_unit" value="{{ line['printed_unit'] }}" data-ai-value="{{ ai.get('unit', '') }}"
+                        <label for="line-{{ line_index }}-printed_unit">Đơn vị in</label>
+                        <input id="line-{{ line_index }}-printed_unit" name="line_printed_unit" value="{{ line['printed_unit'] }}" data-ai-value="{{ ai.get('unit', '') }}"
                                {% if ai.get('unit') and line['printed_unit'] == ai.get('unit') %}class="ai-highlight"{% endif %}>
                       </div>
                       <div class="field field-wide catalog-picker" data-kind="products">
-                        <label>Sản phẩm</label>
-                        <input name="line_product_text" autocomplete="off" value="{{ line['product_text'] or line['printed_name'] }}">
+                        <label for="line-{{ line_index }}-product_text">Sản phẩm</label>
+                        <input id="line-{{ line_index }}-product_text" name="line_product_text" autocomplete="off" value="{{ line['product_text'] or line['printed_name'] }}">
                         <div class="catalog-options" hidden></div>
                         <button type="button" class="quick-create" hidden>Tạo sản phẩm mới</button>
                         {% if line['product_id'] %}<small>Sản phẩm gợi ý: {{ line['product_text'] }}</small>{% endif %}
@@ -139,20 +143,20 @@
                         <input type="hidden" name="line_product_unit" value="{{ line['printed_unit'] }}">
                       </div>
                       <div class="field">
-                        <label>Số lượng</label>
-                        <input name="line_quantity" inputmode="decimal" value="{{ line['quantity'] }}" data-ai-value="{{ ai.get('quantity', '') }}"
+                        <label for="line-{{ line_index }}-quantity">Số lượng</label>
+                        <input id="line-{{ line_index }}-quantity" name="line_quantity" inputmode="decimal" value="{{ line['quantity'] }}" data-ai-value="{{ ai.get('quantity', '') }}"
                                {% if ai.get('quantity') and line['quantity'] == ai.get('quantity') %}class="ai-highlight"{% endif %}>
                         {% if errors.get('lines.' ~ line_index ~ '.quantity') %}<small class="field-error">{{ errors['lines.' ~ line_index ~ '.quantity'] }}</small>{% endif %}
                       </div>
                       <div class="field">
-                        <label>Đơn giá (đ)</label>
-                        <input name="line_unit_price" inputmode="numeric" value="{{ line['unit_price'] }}" data-ai-value="{{ ai.get('unit_price', '') }}"
+                        <label for="line-{{ line_index }}-unit_price">Đơn giá (đ)</label>
+                        <input id="line-{{ line_index }}-unit_price" name="line_unit_price" inputmode="numeric" value="{{ line['unit_price'] }}" data-ai-value="{{ ai.get('unit_price', '') }}"
                                {% if ai.get('unit_price') is not none and line['unit_price']|string == ai.get('unit_price')|string %}class="ai-highlight"{% endif %}>
                         {% if errors.get('lines.' ~ line_index ~ '.unit_price') %}<small class="field-error">{{ errors['lines.' ~ line_index ~ '.unit_price'] }}</small>{% endif %}
                       </div>
                       <div class="field">
-                        <label>Thành tiền (đ)</label>
-                        <input name="line_amount" inputmode="numeric" value="{{ line['amount'] }}" data-ai-value="{{ ai.get('amount', '') }}"
+                        <label for="line-{{ line_index }}-amount">Thành tiền (đ)</label>
+                        <input id="line-{{ line_index }}-amount" name="line_amount" inputmode="numeric" value="{{ line['amount'] }}" data-ai-value="{{ ai.get('amount', '') }}"
                                {% if ai.get('amount') is not none and line['amount']|string == ai.get('amount')|string %}class="ai-highlight"{% endif %}>
                         {% if errors.get('lines.' ~ line_index ~ '.amount') %}<small class="field-error">{{ errors['lines.' ~ line_index ~ '.amount'] }}</small>{% endif %}
                       </div>
@@ -180,7 +184,16 @@
             </dl>
             <ol class="committed-lines">
               {% for line in lines %}
-                <li>{{ line['printed_name'] }} · {{ line['printed_unit'] }} · {{ line['quantity'] }} × {{ line['unit_price'] }} đ = {{ line['amount'] }} đ{% if line['product_name'] %} · {{ line['product_name'] }}{% endif %}</li>
+                <li>
+                  <strong>{{ line['printed_name'] }}</strong>
+                  {% if line['product_name'] %}<p>Sản phẩm: {{ line['product_name'] }}</p>{% endif %}
+                  <dl class="committed-line-values">
+                    <dt>Đơn vị</dt><dd>{{ line['printed_unit'] or '—' }}</dd>
+                    <dt>Số lượng</dt><dd>{{ line['quantity'] if line['quantity'] is not none else '—' }}</dd>
+                    <dt>Đơn giá</dt><dd>{{ line['unit_price']|money }}{% if line['unit_price'] is not none %} đ{% endif %}</dd>
+                    <dt>Thành tiền đã ghi nhận</dt><dd>{{ line['amount']|money }}{% if line['amount'] is not none %} đ{% endif %}</dd>
+                  </dl>
+                </li>
               {% endfor %}
             </ol>
           {% endif %}

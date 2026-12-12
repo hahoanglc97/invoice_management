@@ -1,4 +1,20 @@
 <!doctype html>
+{% macro invoice_link(invoice) -%}
+  {% set has_details = invoice['supplier_name'] or invoice['number'] or invoice['invoice_date'] %}
+  <a class="invoice-identity" href="/invoices/{{ invoice['id'] }}">
+    {% if has_details %}
+      <span class="invoice-details">
+        {% if invoice['supplier_name'] %}<span>{{ invoice['supplier_name'] }}</span>{% endif %}
+        {% if invoice['number'] %}<span>Số {{ invoice['number'] }}</span>{% endif %}
+        {% if invoice['invoice_date'] %}<span>Ngày {{ invoice['invoice_date']|invoice_date }}</span>{% endif %}
+      </span>
+    {% else %}
+      <span>{{ invoice['original_upload_name'] }}</span>
+    {% endif %}
+    <small class="invoice-upload">{% if has_details %}{{ invoice['original_upload_name'] }} · {% endif %}Tải lên {{ invoice['created_at']|upload_time }}</small>
+  </a>
+{%- endmacro %}
+
 <html lang="vi" data-type="software">
   <head>
     <meta charset="utf-8">
@@ -20,7 +36,7 @@
           <ul class="invoice-list">
             {% for invoice in drafts %}
               <li>
-                <a href="/invoices/{{ invoice['id'] }}">{{ invoice['original_upload_name'] }}</a>
+                {{ invoice_link(invoice) }}
                 {% set status_labels = {
                   'pending': 'Đang chờ trích xuất',
                   'running': 'Đang trích xuất',
@@ -41,7 +57,7 @@
         {% if committed %}
           <ul class="invoice-list">
             {% for invoice in committed %}
-              <li><a href="/invoices/{{ invoice['id'] }}">{{ invoice['original_upload_name'] }}</a></li>
+              <li>{{ invoice_link(invoice) }}</li>
             {% endfor %}
           </ul>
         {% else %}

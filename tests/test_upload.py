@@ -42,6 +42,23 @@ def authenticated_client(app_factory, **overrides):
         yield app, client
 
 
+def test_upload_guidance_uses_configured_limit_on_initial_and_error_pages(app_factory):
+    with authenticated_client(app_factory, max_upload_mb=7) as (_app, client):
+        initial = client.get("/upload")
+        missing = client.post("/upload")
+        invalid = client.post(
+            "/upload", files={"file": ("fake.jpg", b"not an image", "image/jpeg")}
+        )
+
+        assert [response.status_code for response in (initial, missing, invalid)] == [200, 400, 400]
+        for response in (initial, missing, invalid):
+            assert "Chấp nhận ảnh JPEG, PNG, HEIC và HEIF. Tối đa 7 MB mỗi ảnh." in response.text
+            assert 'aria-describedby="photo-guidance"' in response.text
+            assert 'name="send_to_ai" value="true" checked' in response.text
+            assert "Gửi ảnh cho DeepSeek để trích xuất" in response.text
+            assert "Tắt AI sẽ mở bản nháp để bạn nhập thông tin hóa đơn thủ công." in response.text
+
+
 @pytest.mark.parametrize(
     ("image_format", "mime_type"),
     (("JPEG", "image/jpeg"), ("PNG", "image/png"), ("HEIF", "image/heic")),

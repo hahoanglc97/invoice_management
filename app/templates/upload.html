@@ -17,11 +17,13 @@
       {% if error %}<p role="alert">{{ error }}</p>{% endif %}
       <form class="upload-form" method="post" action="/upload" enctype="multipart/form-data">
         <label for="invoice-photo">Chọn hoặc chụp một ảnh hóa đơn</label>
-        <input id="invoice-photo" name="file" type="file" accept="image/jpeg,image/png,image/heic,image/heif" capture="environment" required>
+        <p id="photo-guidance" class="upload-guidance">Chấp nhận ảnh JPEG, PNG, HEIC và HEIF. Tối đa {{ max_upload_mb }} MB mỗi ảnh.</p>
+        <input id="invoice-photo" name="file" type="file" accept="image/jpeg,image/png,image/heic,image/heif" capture="environment" aria-describedby="photo-guidance" required>
         <fieldset>
           <legend>Trích xuất bằng AI</legend>
-          <label><input type="radio" name="send_to_ai" value="true" checked> Gửi ảnh cho AI</label>
-          <label><input type="radio" name="send_to_ai" value="false"> Không gửi ảnh cho AI</label>
+          <label><input type="radio" name="send_to_ai" value="true" checked> Gửi ảnh cho DeepSeek để trích xuất</label>
+          <label><input type="radio" name="send_to_ai" value="false" aria-describedby="manual-guidance"> Không gửi ảnh cho AI</label>
+          <p id="manual-guidance" class="upload-guidance">Tắt AI sẽ mở bản nháp để bạn nhập thông tin hóa đơn thủ công.</p>
         </fieldset>
         <button type="submit">Tải ảnh lên</button>
       </form>

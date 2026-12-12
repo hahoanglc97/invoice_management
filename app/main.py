@@ -1,9 +1,10 @@
+import calendar
 import ipaddress
 import json
 import math
 import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from io import BytesIO
@@ -60,6 +61,7 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
     templates = Jinja2Templates(directory="app/templates")
     templates.env.filters["money"] = _format_money
     templates.env.filters["invoice_date"] = _format_invoice_date
+    templates.env.filters["upload_time"] = _format_upload_time
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -170,13 +172,14 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
 
     @app.get("/lines", response_class=HTMLResponse)
     async def committed_lines(request: Request):
-        filters = _line_filters(request)
+        filters = _line_filters(request, validate_range=False)
         report = line_report(configured, **filters["query"])
         export_query = urlencode(filters["values"])
         return templates.TemplateResponse(
             request,
             "lines.html",
             {**filters, **report, "export_query": export_query},
+            status_code=422 if filters["date_error"] else 200,
         )
 
     @app.get("/lines.xlsx")
@@ -218,7 +221,9 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
 
     @app.get("/upload", response_class=HTMLResponse)
     async def upload_page(request: Request):
-        return templates.TemplateResponse(request, "upload.html", {"error": ""})
+        return templates.TemplateResponse(
+            request, "upload.html", {"error": "", "max_upload_mb": configured.max_upload_mb}
+        )
 
     @app.post("/upload", response_class=HTMLResponse)
     async def upload_invoice(
@@ -392,11 +397,18 @@ def _format_money(value: int | None) -> str:
     return "—" if value is None else f"{value:,}".replace(",", ".")
 
 
+def _format_upload_time(value: str) -> str:
+    uploaded = datetime.fromisoformat(value)
+    if uploaded.tzinfo is None:
+        uploaded = uploaded.replace(tzinfo=timezone.utc)
+    return uploaded.astimezone(ZoneInfo("Asia/Ho_Chi_Minh")).strftime("%d/%m/%Y %H:%M:%S")
+
+
 def _format_invoice_date(value: str) -> str:
     return date.fromisoformat(value).strftime("%d/%m/%Y")
 
 
-def _line_filters(request: Request) -> dict:
+def _line_filters(request: Request, *, validate_range: bool = True) -> dict:
     today = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
     first_day_date = today.replace(day=1)
     first_day = first_day_date.isoformat()
@@ -427,10 +439,23 @@ def _line_filters(request: Request) -> dict:
             raise HTTPException(status_code=422, detail="Bộ lọc không hợp lệ.") from None
         return value
 
-    date_from = parse_date("from", first_day)
-    date_to = parse_date("to", today.isoformat())
+    if request.query_params.get("period") == "month":
+        try:
+            year = int(request.query_params.get("year", ""))
+            month = int(request.query_params.get("month", ""))
+            start = date(year, month, 1)
+            end = date(year, month, calendar.monthrange(year, month)[1])
+        except (ValueError, OverflowError):
+            raise HTTPException(status_code=422, detail="Tháng hoặc năm không hợp lệ.") from None
+        date_from, date_to = start.isoformat(), end.isoformat()
+    else:
+        date_from = parse_date("from", first_day)
+        date_to = parse_date("to", today.isoformat())
+    date_error = ""
     if date_from and date_to and date_from > date_to:
-        raise HTTPException(status_code=422, detail="Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.")
+        date_error = "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."
+        if validate_range:
+            raise HTTPException(status_code=422, detail=date_error)
     supplier_id = parse_id("supplier")
     product_id = parse_id("product")
     query = request.query_params.get("q", "").strip()
@@ -440,6 +465,9 @@ def _line_filters(request: Request) -> dict:
         {"from": previous_month_first_day.isoformat(), "to": previous_month_last_day.isoformat(), **common_filters}
     )
     return {
+        "date_error": date_error,
+        "selected_year": date.fromisoformat(date_from).year if date_from else today.year,
+        "selected_month": date.fromisoformat(date_from).month if date_from else today.month,
         "date_from": date_from or "",
         "date_to": date_to or "",
         "supplier_filter": str(supplier_id or ""),
@@ -489,7 +517,7 @@ def _upload_error(request: Request, templates: Jinja2Templates, message: str, st
     return templates.TemplateResponse(
         request,
         "upload.html",
-        {"error": message},
+        {"error": message, "max_upload_mb": request.app.state.settings.max_upload_mb},
         status_code=status_code,
     )
 

@@ -74,10 +74,13 @@ def list_invoices(settings: Settings) -> list[sqlite3.Row]:
     try:
         return connection.execute(
             """
-            SELECT * FROM invoices
-            ORDER BY CASE status WHEN 'draft' THEN 0 ELSE 1 END,
-                     CASE WHEN status = 'committed' THEN committed_at ELSE created_at END DESC,
-                     created_at DESC
+            SELECT i.*, COALESCE(NULLIF(i.supplier_text, ''), s.name,
+                json_extract(i.extraction_json, '$.supplier_name')) AS supplier_name
+            FROM invoices i
+            LEFT JOIN suppliers s ON s.id = i.supplier_id
+            ORDER BY CASE i.status WHEN 'draft' THEN 0 ELSE 1 END,
+                     CASE WHEN i.status = 'committed' THEN i.committed_at ELSE i.created_at END DESC,
+                     i.created_at DESC
             """
         ).fetchall()
     finally:
