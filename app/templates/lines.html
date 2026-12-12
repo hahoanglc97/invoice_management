@@ -98,7 +98,10 @@
             .sort((left, right) => {
               const a = left.cells[column]?.dataset.sort || "";
               const b = right.cells[column]?.dataset.sort || "";
-              return a.localeCompare(b, "vi", { numeric: true }) * (descending ? -1 : 1);
+              const comparison = column === 5
+                ? Number(a) - Number(b)
+                : a.localeCompare(b, "vi", { numeric: true });
+              return comparison * (descending ? -1 : 1);
             })
             .forEach((row) => body.append(row));
         });
