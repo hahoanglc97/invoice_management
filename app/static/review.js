@@ -155,6 +155,30 @@
     });
   };
 
+  const renumberLines = () => {
+    form.querySelectorAll(".line-row").forEach((row, index) => {
+      row.querySelector("legend").textContent = `Dòng ${index + 1}`;
+      row.querySelectorAll(".field").forEach((field) => {
+        const input = field.querySelector("input:not([type=hidden])");
+        input.id = `line-${index}-${input.name.replace("line_", "")}`;
+        field.querySelector("label").htmlFor = input.id;
+      });
+    });
+  };
+
+  const clearLine = (row) => {
+    row.querySelectorAll("input").forEach((input) => {
+      input.value = "";
+      input.removeAttribute("value");
+      input.classList.remove("ai-highlight");
+      delete input.dataset.aiValue;
+      delete input.dataset.autoValue;
+    });
+    row.querySelectorAll("small").forEach((node) => node.remove());
+    row.querySelectorAll(".catalog-options").forEach((node) => { node.replaceChildren(); node.hidden = true; });
+    row.querySelectorAll(".quick-create").forEach((node) => { node.hidden = true; });
+  };
+
   const attachLine = (row) => {
     row.querySelectorAll(".catalog-picker").forEach(attachPicker);
     row.querySelectorAll("input[data-ai-value]").forEach((input) => {
@@ -163,11 +187,11 @@
     row.querySelector(".remove-line").addEventListener("click", () => {
       const rows = form.querySelectorAll(".line-row");
       if (rows.length === 1) {
-        row.querySelectorAll("input:not([type=hidden])").forEach((input) => { input.value = ""; });
-        row.querySelectorAll('input[type="hidden"]').forEach((input) => { input.value = ""; });
+        clearLine(row);
         updateTotals();
       } else {
         row.remove();
+        renumberLines();
         updateTotals();
       }
     });
@@ -219,16 +243,10 @@
   document.getElementById("add-line").addEventListener("click", () => {
     const template = form.querySelector(".line-row");
     const row = template.cloneNode(true);
-    row.querySelector("legend").textContent = `Dòng ${form.querySelectorAll(".line-row").length + 1}`;
-    row.querySelectorAll("input").forEach((input) => {
-      input.value = "";
-      input.classList.remove("ai-highlight");
-      delete input.dataset.aiValue;
-      delete input.dataset.autoValue;
-    });
-    row.querySelectorAll(".catalog-options").forEach((node) => { node.replaceChildren(); node.hidden = true; });
-    row.querySelectorAll(".quick-create").forEach((node) => { node.hidden = true; });
+    clearLine(row);
     document.getElementById("lines-list").append(row);
+    renumberLines();
     attachLine(row);
+    updateTotals();
   });
 })();
