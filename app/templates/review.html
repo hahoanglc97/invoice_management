@@ -39,27 +39,20 @@
 
         <div class="review-form-column">
           <p id="extraction-status" aria-live="polite">
-            {% if invoice['extraction_status'] == 'pending' %}Đang chờ trích xuất.{% endif %}
-            {% if invoice['extraction_status'] == 'running' %}Đang trích xuất…{% endif %}
+            {% if invoice['extraction_status'] == 'pending' %}Đang chờ trích xuất. Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
+            {% if invoice['extraction_status'] == 'running' %}Đang trích xuất… Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
             {% if invoice['extraction_status'] == 'done' %}Đã trích xuất. Kiểm tra thông tin trước khi ghi nhận.{% endif %}
             {% if invoice['extraction_status'] == 'failed' %}Trích xuất thất bại.{% endif %}
             {% if invoice['extraction_status'] == 'skipped' %}Đã tắt trích xuất AI. Nhập thông tin hóa đơn.{% endif %}
           </p>
-          {% if invoice['extraction_status'] == 'failed' %}
-            <p role="alert">{{ invoice['extraction_error'] }}</p>
+          {% if invoice['extraction_status'] in ['failed', 'done'] %}
+            {% if invoice['extraction_status'] == 'failed' %}<p role="alert">{{ invoice['extraction_error'] }}</p>{% endif %}
             <form method="post" action="/invoices/{{ invoice['id'] }}/extract"
-                  {% if invoice['extraction_json'] %}onsubmit="return confirm('Trích xuất lại có thể ghi đè thông tin hiện tại. Bạn muốn tiếp tục?')"{% endif %}>
-              {% if invoice['extraction_json'] %}
+                  {% if requires_overwrite_confirmation %}onsubmit="return confirm('Trích xuất lại có thể ghi đè thông tin hiện tại. Bạn muốn tiếp tục?')"{% endif %}>
+              {% if requires_overwrite_confirmation %}
                 <label><input type="checkbox" name="confirm_overwrite" value="true" required>
                   Tôi xác nhận trích xuất lại có thể ghi đè thông tin đã sửa.</label>
               {% endif %}
-              <button type="submit">Trích xuất lại</button>
-            </form>
-          {% elif invoice['extraction_status'] == 'done' %}
-            <form method="post" action="/invoices/{{ invoice['id'] }}/extract"
-                  onsubmit="return confirm('Trích xuất lại có thể ghi đè thông tin hiện tại. Bạn muốn tiếp tục?')">
-              <label><input type="checkbox" name="confirm_overwrite" value="true" required>
-                Tôi xác nhận trích xuất lại có thể ghi đè thông tin đã sửa.</label>
               <button type="submit">Trích xuất lại</button>
             </form>
           {% endif %}
@@ -72,7 +65,8 @@
             </aside>
           {% endif %}
 
-          {% if invoice['status'] == 'draft' %}
+          {% set extracting = invoice['extraction_status'] in ['pending', 'running'] %}
+          {% if invoice['status'] == 'draft' and not extracting %}
             <form method="post" action="/invoices/{{ invoice['id'] }}" id="review-form">
               {% if errors.get('invoice') %}<p role="alert">{{ errors['invoice'] }}</p>{% endif %}
               <input type="hidden" name="supplier_id" id="supplier-id" value="{{ form['supplier_id'] }}">
@@ -176,7 +170,7 @@
                 <button type="submit" name="action" value="commit">Ghi nhận</button>
               </div>
             </form>
-          {% else %}
+          {% elif invoice['status'] == 'committed' %}
             <dl class="committed-header">
               <dt>Nhà cung cấp</dt><dd>{{ form['supplier_text'] }}</dd>
               <dt>Số hóa đơn</dt><dd>{{ form['number'] or '—' }}</dd>
@@ -219,7 +213,7 @@
         <button type="button" class="button-secondary" data-zoom-reset>Đặt lại</button>
       </div>
     </dialog>
-    {% if invoice['extraction_status'] in ['pending', 'running'] %}
+    {% if extracting %}
       <script>
         const statusPath = "/invoices/{{ invoice['id'] }}/status";
         window.setInterval(async () => {

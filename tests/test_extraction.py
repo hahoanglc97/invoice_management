@@ -1,12 +1,16 @@
 import json
-from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
 from io import BytesIO
+from threading import Event
 
 from fastapi.testclient import TestClient
 from PIL import Image
 import pytest
 
 from app.database import connect_database
+from app.extractor import ExtractionError
+from app.invoices import create_draft, run_extraction, start_extraction
 from app.main import create_app
 
 
@@ -58,6 +62,100 @@ def extracted_values():
     }
 
 
+@pytest.mark.parametrize("terminal_status", ["done", "failed"])
+def test_draft_edits_wait_for_extraction(app_factory, terminal_status):
+    started, release = Event(), Event()
+
+    class DelayedExtractor:
+        def extract(self, _jpeg_bytes):
+            started.set()
+            if not release.wait(timeout=10):
+                raise RuntimeError("Test timed out waiting for draft submissions")
+            if terminal_status == "failed":
+                raise ExtractionError("Không đọc được ảnh.")
+            return extracted_values(), "raw"
+
+    extractor = DelayedExtractor()
+    with authenticated_client(app_factory, extractor) as (app, client):
+        settings = app.state.settings
+        image = make_image()
+        invoice_id = create_draft(settings, original=image, original_name="test.jpg",
+                                  mime_type="image/jpeg", display_jpeg=image, ai_jpeg=image,
+                                  send_to_ai=True)
+        url = f"/invoices/{invoice_id}"
+        values = {"number": "OWNER-1", "line_printed_name": "Dòng thủ công"}
+
+        def snapshot():
+            with closing(connect_database(settings.data_dir)) as connection:
+                header = connection.execute("SELECT * FROM invoices WHERE id = ?", (invoice_id,)).fetchone()
+                lines = connection.execute("SELECT * FROM invoice_lines WHERE invoice_id = ?", (invoice_id,)).fetchall()
+                return tuple(header), [tuple(line) for line in lines]
+
+        def assert_locked(state, message):
+            before = snapshot()
+            assert client.get(f"{url}/status").json()["status"] == state
+            for action in ("save", "commit"):
+                response = client.post(url, data={**values, "action": action}, follow_redirects=False)
+                assert response.status_code == 409
+                assert snapshot() == before
+            review = client.get(url).text
+            assert message in review
+            assert 'id="review-form"' not in review
+            assert "window.location.reload()" in review
+
+        assert_locked("pending", "Đang chờ trích xuất")
+        assert start_extraction(settings, invoice_id)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            extraction = pool.submit(run_extraction, settings, extractor, invoice_id)
+            try:
+                assert started.wait(timeout=10)
+                assert_locked("running", "Đang trích xuất")
+            finally:
+                release.set()
+            extraction.result(timeout=10)
+
+        review = client.get(url).text
+        assert 'id="review-form"' in review
+        assert ("HD-123" if terminal_status == "done" else "Không đọc được ảnh.") in review
+        assert client.post(url, data={**values, "action": "save"}, follow_redirects=False).status_code == 303
+        assert client.get(f"{url}/status").json()["status"] == terminal_status
+        refreshed = client.get(url).text
+        assert "OWNER-1" in refreshed and "Dòng thủ công" in refreshed
+        assert "window.location.reload()" not in refreshed
+
+
+@pytest.mark.parametrize("action", ["save", "commit"])
+def test_extraction_started_after_review_check_blocks_write(app_factory, monkeypatch, action):
+    import app.main as main
+
+    extractor = FakeExtractor([(extracted_values(), "raw")])
+    with authenticated_client(app_factory, extractor) as (app, client):
+        uploaded = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        url = uploaded.headers["location"]
+        invoice_id = url.rsplit("/", 1)[-1]
+        parse_form = main.parse_review_form
+
+        def parse_during_retry(form):
+            assert start_extraction(app.state.settings, invoice_id, retry=True, confirm_overwrite=True)
+            return parse_form(form)
+
+        monkeypatch.setattr(main, "parse_review_form", parse_during_retry)
+        response = client.post(url, data={"action": action, "number": "STALE"}, follow_redirects=False)
+        assert response.status_code == 409
+        with closing(connect_database(app.state.settings.data_dir)) as connection:
+            invoice = connection.execute(
+                "SELECT number, status, extraction_status FROM invoices WHERE id = ?", (invoice_id,)
+            ).fetchone()
+            lines = connection.execute(
+                "SELECT printed_name FROM invoice_lines WHERE invoice_id = ?", (invoice_id,)
+            ).fetchall()
+        assert tuple(invoice) == ("HD-123", "draft", "running")
+        assert [line["printed_name"] for line in lines] == ["Mì gói"]
+
+
 def test_upload_runs_fake_extractor_prefills_review_and_exposes_poll_status(app_factory):
     extractor = FakeExtractor([(extracted_values(), "secret raw response")])
     with authenticated_client(app_factory, extractor) as (_app, client):
@@ -105,6 +203,99 @@ def test_failed_extraction_is_visible_and_retryable(app_factory):
         assert len(extractor.calls) == 2
 
 
+
+@pytest.mark.parametrize("saved_values", [
+    {"supplier_text": "Nhà cung cấp nhập tay"},
+    {"number": "MANUAL-18"},
+    {"invoice_date": "2026-12-09"},
+    {"printed_total": "0"},
+    {"note": "Ghi chú nhập tay"},
+    {"line_printed_name": "Hàng nhập tay"},
+    {"line_printed_unit": "kg"},
+    {"line_product_text": "Sản phẩm nhập tay"},
+    {"line_quantity": "2.5"},
+    {"line_unit_price": "0"},
+    {"line_amount": "0"},
+])
+def test_failed_first_extraction_requires_confirmation_for_saved_values(app_factory, saved_values):
+    from app.extractor import ExtractionError
+
+    extractor = FakeExtractor([ExtractionError("Lỗi trích xuất."), (extracted_values(), "raw")])
+    with authenticated_client(app_factory, extractor) as (_app, client):
+        uploaded = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_url = uploaded.headers["location"]
+        saved = client.post(invoice_url, data={"action": "save", **saved_values}, follow_redirects=False)
+        assert saved.status_code == 303
+        before = client.get(invoice_url).text
+        assert 'name="confirm_overwrite"' in before
+        assert "Trích xuất lại có thể ghi đè thông tin hiện tại" in before
+        assert "Tôi xác nhận trích xuất lại có thể ghi đè thông tin đã sửa." in before
+        for field, value in saved_values.items():
+            assert (value if field == "note" else f'value="{value}"') in before
+
+        rejected = client.post(f"{invoice_url}/extract", follow_redirects=False)
+
+        assert rejected.status_code == 409
+        assert "Cần xác nhận" in rejected.json()["detail"]
+        assert client.get(invoice_url).text == before
+        assert client.get(f"{invoice_url}/status").json()["status"] == "failed"
+        assert len(extractor.calls) == 1
+
+
+def test_confirmed_retry_replaces_saved_manual_header_and_lines(app_factory):
+    from app.extractor import ExtractionError
+
+    extractor = FakeExtractor([ExtractionError("Lỗi trích xuất."), (extracted_values(), "raw")])
+    with authenticated_client(app_factory, extractor) as (_app, client):
+        uploaded = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_url = uploaded.headers["location"]
+        saved = client.post(invoice_url, data={
+            "action": "save", "supplier_text": "Nhà cung cấp nhập tay", "number": "MANUAL-18",
+            "invoice_date": "2026-12-09", "printed_total": "900",
+            "line_printed_name": "Hàng nhập tay", "line_printed_unit": "kg",
+            "line_quantity": "3", "line_unit_price": "300", "line_amount": "900",
+        }, follow_redirects=False)
+        assert saved.status_code == 303
+
+        accepted = client.post(
+            f"{invoice_url}/extract", data={"confirm_overwrite": "true"}, follow_redirects=False,
+        )
+        review = client.get(invoice_url)
+
+        assert accepted.status_code == 303
+        assert client.get(f"{invoice_url}/status").json()["status"] == "done"
+        assert len(extractor.calls) == 2
+        for value in ("Nhà cung cấp A", "HD-123", "2026-12-10", "125000", "Mì gói", "thùng", "62500"):
+            assert f'value="{value}"' in review.text
+        assert "Nhà cung cấp nhập tay" not in review.text
+        assert "MANUAL-18" not in review.text
+        assert "Hàng nhập tay" not in review.text
+
+
+def test_failed_empty_saved_draft_retries_without_confirmation(app_factory):
+    from app.extractor import ExtractionError
+
+    extractor = FakeExtractor([ExtractionError("Lỗi trích xuất."), (extracted_values(), "raw")])
+    with authenticated_client(app_factory, extractor) as (_app, client):
+        uploaded = client.post(
+            "/upload", files={"file": ("invoice.jpg", make_image(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_url = uploaded.headers["location"]
+        assert client.post(invoice_url, data={
+            "action": "save", "supplier_text": "   ", "line_printed_name": "",
+            "line_printed_unit": "", "line_quantity": "", "line_unit_price": "", "line_amount": "",
+        }, follow_redirects=False).status_code == 303
+        assert 'name="confirm_overwrite"' not in client.get(invoice_url).text
+        assert client.post(f"{invoice_url}/extract", follow_redirects=False).status_code == 303
+        assert len(extractor.calls) == 2
+
 def test_ai_opt_out_does_not_call_extractor(app_factory):
     extractor = FakeExtractor([])
     with authenticated_client(app_factory, extractor) as (_app, client):
@@ -117,6 +308,7 @@ def test_ai_opt_out_does_not_call_extractor(app_factory):
         invoice_id = response.headers["location"].rsplit("/", 1)[-1]
 
         assert client.get(f"/invoices/{invoice_id}/status").json()["status"] == "skipped"
+        assert 'id="review-form"' in client.get(f"/invoices/{invoice_id}").text
         assert extractor.calls == []
 
 
