@@ -38,28 +38,31 @@
         </figure>
 
         <div class="review-form-column">
-          <p id="extraction-status" aria-live="polite">
-            {% if invoice['status'] == 'committed' %}
-              Đã ghi nhận. Mở lại để chỉnh sửa thông tin hóa đơn.
-            {% else %}
-              {% if invoice['extraction_status'] == 'pending' %}Đang chờ trích xuất. Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
-              {% if invoice['extraction_status'] == 'running' %}Đang trích xuất… Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
-              {% if invoice['extraction_status'] == 'done' %}Đã trích xuất. Kiểm tra thông tin trước khi ghi nhận.{% endif %}
-              {% if invoice['extraction_status'] == 'failed' %}Trích xuất thất bại.{% endif %}
-              {% if invoice['extraction_status'] == 'skipped' %}Đã tắt trích xuất AI. Nhập thông tin hóa đơn.{% endif %}
-            {% endif %}
-          </p>
-          {% if invoice['status'] == 'draft' and invoice['extraction_status'] in ['failed', 'done'] %}
-            {% if invoice['extraction_status'] == 'failed' %}<p role="alert">{{ invoice['extraction_error'] }}</p>{% endif %}
-            <form method="post" action="/invoices/{{ invoice['id'] }}/extract"
-                  {% if requires_overwrite_confirmation %}onsubmit="return confirm('Trích xuất lại có thể ghi đè thông tin hiện tại. Bạn muốn tiếp tục?')"{% endif %}>
-              {% if requires_overwrite_confirmation %}
-                <label><input type="checkbox" name="confirm_overwrite" value="true" required>
-                  Tôi xác nhận trích xuất lại có thể ghi đè thông tin đã sửa.</label>
+          <div class="extraction-controls">
+            <p id="extraction-status" aria-live="polite">
+              {% if invoice['status'] == 'committed' %}
+                Đã ghi nhận. Mở lại để chỉnh sửa thông tin hóa đơn.
+              {% else %}
+                {% if invoice['extraction_status'] == 'pending' %}Đang chờ trích xuất. Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
+                {% if invoice['extraction_status'] == 'running' %}Đang trích xuất… Bạn có thể sửa nháp khi trích xuất hoàn tất.{% endif %}
+                {% if invoice['extraction_status'] == 'done' %}Đã trích xuất. Kiểm tra thông tin trước khi ghi nhận.{% endif %}
+                {% if invoice['extraction_status'] == 'failed' %}Trích xuất thất bại.{% endif %}
+                {% if invoice['extraction_status'] == 'skipped' %}Đã tắt trích xuất AI. Nhập thông tin hóa đơn.{% endif %}
               {% endif %}
-              <button type="submit">Trích xuất lại</button>
-            </form>
-          {% endif %}
+            </p>
+            {% if invoice['status'] == 'draft' and invoice['extraction_status'] in ['failed', 'done'] %}
+              {% if invoice['extraction_status'] == 'failed' %}<p role="alert">{{ invoice['extraction_error'] }}</p>{% endif %}
+              <form method="post" action="/invoices/{{ invoice['id'] }}/extract"
+                    {% if requires_overwrite_confirmation %}onsubmit="return confirm('Trích xuất lại có thể ghi đè thông tin hiện tại. Bạn muốn tiếp tục?')"{% endif %}>
+                {% if requires_overwrite_confirmation %}
+                  <label class="overwrite-confirmation"><input type="checkbox" name="confirm_overwrite" value="true" required>
+                    <span>Tôi xác nhận trích xuất lại có thể ghi đè thông tin đã sửa.</span></label>
+                {% endif %}
+                <button type="submit" class="button-secondary button-with-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7"/></svg>Trích xuất lại</button>
+              </form>
+            {% endif %}
+
+          </div>
 
           {% if warnings %}
             <aside class="invoice-warnings" aria-label="Cảnh báo">
@@ -169,10 +172,6 @@
                   Tổng dòng hàng khác tổng in trên hóa đơn.
                 </p>
               </section>
-              <div class="form-actions">
-                <button type="submit" class="button-secondary" name="action" value="save">Lưu nháp</button>
-                <button type="submit" name="action" value="commit">Ghi nhận</button>
-              </div>
             </form>
           {% elif invoice['status'] == 'committed' %}
             <dl class="committed-header">
@@ -197,18 +196,23 @@
               {% endfor %}
             </ol>
           {% endif %}
+          <div class="invoice-actions">
+            {% if invoice['status'] == 'draft' and not extracting %}
+              <div class="form-actions">
+                <button type="submit" form="review-form" class="button-secondary" name="action" value="save">Lưu nháp</button>
+                <button type="submit" form="review-form" name="action" value="commit">Ghi nhận</button>
+              </div>
+            {% elif invoice['status'] == 'committed' %}
+              <form method="post" action="/invoices/{{ invoice['id'] }}/reopen">
+                <button type="submit">Mở lại để chỉnh sửa</button>
+              </form>
+            {% endif %}
+            <form method="post" action="/invoices/{{ invoice['id'] }}/delete"
+                  onsubmit="return confirm('Xóa hóa đơn và toàn bộ ảnh? Không thể khôi phục.')">
+              <button type="submit" class="button-secondary button-danger button-with-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>Xóa hóa đơn</button>
+            </form>
+          </div>
         </div>
-      </div>
-      <div class="invoice-actions">
-        {% if invoice['status'] == 'committed' %}
-          <form method="post" action="/invoices/{{ invoice['id'] }}/reopen">
-            <button type="submit">Mở lại để chỉnh sửa</button>
-          </form>
-        {% endif %}
-        <form method="post" action="/invoices/{{ invoice['id'] }}/delete"
-              onsubmit="return confirm('Xóa hóa đơn và toàn bộ ảnh? Không thể khôi phục.')">
-          <button type="submit" class="button-secondary">Xóa hóa đơn</button>
-        </form>
       </div>
     </main>
     <dialog class="photo-dialog" id="photo-dialog" aria-label="Ảnh hóa đơn phóng lớn">

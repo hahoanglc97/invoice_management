@@ -849,3 +849,22 @@ h1 { font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 620; letter-spacing: -.0
   .line-month-picker button { width: 100%; }
   .line-report-total { margin: 0; padding: 0.75rem 0; text-align: left; }
 }
+
+/* Keep extraction guidance and its retry action on one reading edge. */
+.extraction-controls { display: grid; gap: 16px; margin-bottom: 24px; }
+.extraction-controls p { margin: 0; }
+.extraction-controls form { display: grid; justify-items: start; gap: 16px; }
+.overwrite-confirmation { display: flex; align-items: flex-start; gap: 10px; line-height: 1.5; }
+.overwrite-confirmation input[type="checkbox"] { flex: 0 0 auto; width: 18px; height: 18px; min-height: 18px; margin: 3px 0 0; }
+.button-with-icon { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.button-with-icon svg { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.invoice-actions { align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; padding-top: 20px; }
+.invoice-actions .form-actions { flex-wrap: wrap; }
+.button-danger { border-color: var(--error); color: var(--error); }
+.button-danger:hover { background: #fff1ef; }
+@media (max-width: 40rem) {
+  .invoice-actions { align-items: stretch; flex-direction: column; }
+  .invoice-actions .form-actions { flex-direction: row; }
+  .invoice-actions .form-actions button { flex: 1; }
+  .invoice-actions > form button { width: 100%; }
+}
