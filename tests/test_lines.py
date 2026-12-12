@@ -1,7 +1,10 @@
+import re
 from datetime import datetime, timedelta
+from html import unescape
 from io import BytesIO
 from zoneinfo import ZoneInfo
 
+import pytest
 from openpyxl import load_workbook
 
 from tests.test_review import create_catalog, image_bytes, line_form, signed_in, upload
@@ -114,3 +117,37 @@ def test_lines_page_and_export_require_signed_in_owner(app_factory):
 
         assert page.status_code == export.status_code == 303
         assert page.headers["location"] == export.headers["location"] == "/login"
+
+
+@pytest.mark.parametrize("year,month,last", [(2024, 2, 29), (2025, 2, 28), (2026, 12, 31)])
+def test_calendar_month_keeps_filters_and_exports_matching_report(app_factory, year, month, last):
+    with signed_in(app_factory) as (_app, client):
+        supplier, product = create_catalog(client)
+        start = f"{year}-{month:02d}-01"
+        end = f"{year}-{month:02d}-{last}"
+        for number, invoice_date, amount in [("MONTH-1", start, 100), ("MONTH-2", end, 200), ("OTHER", end, 400)]:
+            _commit(client, supplier_id=supplier, product_id=product, number=number, invoice_date=invoice_date, amount=amount, product="Gạo")
+        params = {"period": "month", "year": year, "month": month, "supplier": supplier, "product": product, "q": "MONTH", "from": "2020-01-01", "to": "2020-01-02"}
+        page = client.get("/lines", params=params)
+        assert page.status_code == 200
+        assert f'id="filter-from" type="date" name="from" value="{start}"' in page.text
+        assert f'id="filter-to" type="date" name="to" value="{end}"' in page.text
+        assert f'<option value="{supplier}" selected' in page.text
+        assert f'<option value="{product}" selected' in page.text
+        assert 'name="q" value="MONTH"' in page.text
+        assert "MONTH-1" in page.text and "MONTH-2" in page.text and "OTHER" not in page.text
+        assert "300 đ" in page.text
+        assert 'class="line-filter-panel"' in page.text
+        assert "Tháng này" in page.text and "Tháng trước" in page.text
+        export_url = unescape(re.search(r'href="(/lines.xlsx[^"]+)"', page.text).group(1))
+        assert f"from={start}&to={end}&supplier={supplier}&product={product}&q=MONTH" in export_url
+        sheet = load_workbook(BytesIO(client.get(export_url).content), data_only=True).active
+        assert sheet.max_row == 4
+        assert {sheet.cell(row, 3).value for row in (2, 3)} == {"MONTH-1", "MONTH-2"}
+        assert sheet.cell(4, 9).value == 300
+
+
+@pytest.mark.parametrize("year,month", [(2024, 13), (0, 2), (10000, 1), ("bad", 2)])
+def test_calendar_month_rejects_invalid_values(app_factory, year, month):
+    with signed_in(app_factory) as (_app, client):
+        assert client.get("/lines", params={"period": "month", "year": year, "month": month}).status_code == 422

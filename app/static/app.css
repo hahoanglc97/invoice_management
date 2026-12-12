@@ -834,3 +834,17 @@ h1 { font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 620; letter-spacing: -.0
  @keyframes reveal-heading { from { opacity: .4; transform: translateY(4px); } }
  main h1 { animation: reveal-heading 180ms ease-out; }
 }
+
+/* Report controls stay reachable without displacing the phone report. */
+.line-active-range { margin: 1rem 0 0; }
+.line-filter-panel > summary { cursor: pointer; padding: 0.75rem 0; font-weight: 700; }
+.line-month-picker { display: flex; align-items: end; gap: 0.8rem; grid-column: 1 / -1; }
+.line-month-picker .field { flex: 0 1 10rem; min-width: 0; }
+.line-month-picker button { margin: 0; }
+@media (max-width: 600px) {
+  .line-active-range strong { display: block; }
+  .line-month-picker { flex-wrap: wrap; }
+  .line-month-picker .field { flex: 1 1 40%; }
+  .line-month-picker button { width: 100%; }
+  .line-report-total { margin: 0; padding: 0.75rem 0; text-align: left; }
+}

@@ -1,3 +1,4 @@
+import calendar
 import ipaddress
 import json
 import math
@@ -435,8 +436,18 @@ def _line_filters(request: Request) -> dict:
             raise HTTPException(status_code=422, detail="Bộ lọc không hợp lệ.") from None
         return value
 
-    date_from = parse_date("from", first_day)
-    date_to = parse_date("to", today.isoformat())
+    if request.query_params.get("period") == "month":
+        try:
+            year = int(request.query_params.get("year", ""))
+            month = int(request.query_params.get("month", ""))
+            start = date(year, month, 1)
+            end = date(year, month, calendar.monthrange(year, month)[1])
+        except (ValueError, OverflowError):
+            raise HTTPException(status_code=422, detail="Tháng hoặc năm không hợp lệ.") from None
+        date_from, date_to = start.isoformat(), end.isoformat()
+    else:
+        date_from = parse_date("from", first_day)
+        date_to = parse_date("to", today.isoformat())
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status_code=422, detail="Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.")
     supplier_id = parse_id("supplier")
@@ -448,6 +459,8 @@ def _line_filters(request: Request) -> dict:
         {"from": previous_month_first_day.isoformat(), "to": previous_month_last_day.isoformat(), **common_filters}
     )
     return {
+        "selected_year": date.fromisoformat(date_from).year if date_from else today.year,
+        "selected_month": date.fromisoformat(date_from).month if date_from else today.month,
         "date_from": date_from or "",
         "date_to": date_to or "",
         "supplier_filter": str(supplier_id or ""),
