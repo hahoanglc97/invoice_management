@@ -22,6 +22,8 @@ class FakeExtractor:
         }
 
     def extract(self, _jpeg_bytes):
+        if isinstance(self.result, Exception):
+            raise self.result
         return self.result, "raw provider content"
 
 
@@ -350,6 +352,76 @@ def test_total_mismatch_and_duplicate_warnings_do_not_block_commit(app_factory):
         assert "Tổng dòng hàng khác tổng hóa đơn" in review.text
         assert f'href="/invoices/' in review.text
         assert "Trùng số hóa đơn" in review.text
+
+
+@pytest.mark.parametrize("extraction_status", ["done", "failed", "skipped"])
+def test_committed_invoice_hides_draft_extraction_controls_until_reopened(app_factory, extraction_status):
+    from app.extractor import ExtractionError
+
+    error_message = "Không thể kết nối dịch vụ trích xuất."
+    extractor = FakeExtractor(
+        ExtractionError(error_message) if extraction_status == "failed" else None
+    )
+    with signed_in(app_factory, extractor) as (_app, client):
+        supplier_id, product_id = create_catalog(client)
+        uploaded = client.post(
+            "/upload",
+            data={"send_to_ai": "false" if extraction_status == "skipped" else "true"},
+            files={"file": ("invoice.jpg", image_bytes(), "image/jpeg")},
+            follow_redirects=False,
+        )
+        invoice_url = uploaded.headers["location"]
+        committed = client.post(
+            invoice_url,
+            data={
+                "action": "commit", "supplier_id": str(supplier_id),
+                "supplier_text": "Nhà cung cấp A", "number": "STATUS-1",
+                "invoice_date": "2026-12-10", "printed_total": "100", "note": "",
+                **line_form(product_id, quantity="1", price="100", amount="100"),
+            },
+            follow_redirects=False,
+        )
+        assert committed.status_code == 303
+        page = client.get(invoice_url)
+        assert page.status_code == 200
+        assert "Đã ghi nhận. Mở lại để chỉnh sửa thông tin hóa đơn." in page.text
+        assert f'action="{invoice_url}/reopen"' in page.text
+        assert ">Mở lại để chỉnh sửa</button>" in page.text
+        assert 'class="committed-lines"' in page.text
+        assert 'id="review-form"' not in page.text
+        for draft_text in (
+            "Kiểm tra thông tin trước khi ghi nhận.", "Trích xuất thất bại.",
+            "Nhập thông tin hóa đơn.", "Trích xuất lại", "confirm_overwrite",
+            "Trích xuất lại có thể ghi đè", error_message,
+        ):
+            assert draft_text not in page.text
+        assert f'action="{invoice_url}/extract"' not in page.text
+
+        rejected = client.post(
+            f"{invoice_url}/extract", data={"confirm_overwrite": "true"}, follow_redirects=False,
+        )
+        assert rejected.status_code == 409
+        assert rejected.json()["detail"] == "Chỉ có thể trích xuất lại nháp."
+        assert client.get(f"{invoice_url}/status").json()["status"] == extraction_status
+
+        reopened = client.post(f"{invoice_url}/reopen", follow_redirects=False)
+        assert reopened.status_code == 303
+        draft = client.get(invoice_url)
+        assert 'id="review-form"' in draft.text
+        assert 'name="action" value="commit"' in draft.text
+        assert f'action="{invoice_url}/reopen"' not in draft.text
+        if extraction_status in {"done", "failed"}:
+            assert f'action="{invoice_url}/extract"' in draft.text
+            assert 'name="confirm_overwrite"' in draft.text
+            assert "Trích xuất lại có thể ghi đè" in draft.text
+            if extraction_status == "done":
+                assert "Kiểm tra thông tin trước khi ghi nhận." in draft.text
+            else:
+                assert "Trích xuất thất bại." in draft.text
+                assert error_message in draft.text
+        else:
+            assert "Đã tắt trích xuất AI. Nhập thông tin hóa đơn." in draft.text
+            assert f'action="{invoice_url}/extract"' not in draft.text
 
 
 def test_reopen_returns_committed_invoice_to_draft(app_factory):
