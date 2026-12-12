@@ -470,8 +470,22 @@ li {
 .line-periods {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: 0.5rem;
   margin: 1rem 0;
+}
+
+.line-period {
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #aebbb5;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.line-period[aria-current="date"] {
+  border-color: var(--accent);
+  background: #e5efea;
+  color: var(--accent);
 }
 
 .line-report-total {
@@ -839,13 +853,32 @@ h1 { font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 620; letter-spacing: -.0
 /* Report controls stay reachable without displacing the phone report. */
 .line-active-range { margin: 1rem 0 0; }
 .line-filter-panel > summary { cursor: pointer; padding: 0.75rem 0; font-weight: 700; }
-.line-month-picker { display: flex; align-items: end; gap: 0.8rem; grid-column: 1 / -1; }
-.line-month-picker .field { flex: 0 1 10rem; min-width: 0; }
-.line-month-picker button { margin: 0; }
 @media (max-width: 600px) {
   .line-active-range strong { display: block; }
-  .line-month-picker { flex-wrap: wrap; }
-  .line-month-picker .field { flex: 1 1 40%; }
-  .line-month-picker button { width: 100%; }
   .line-report-total { margin: 0; padding: 0.75rem 0; text-align: left; }
+}
+
+/* Keep extraction guidance and its retry action on one reading edge. */
+.extraction-controls { display: grid; gap: 16px; margin-bottom: 24px; }
+.extraction-controls p { margin: 0; }
+.extraction-controls form { display: grid; justify-items: start; gap: 16px; }
+.overwrite-confirmation { display: flex; align-items: flex-start; gap: 10px; line-height: 1.5; }
+.overwrite-confirmation input[type="checkbox"] { flex: 0 0 auto; width: 18px; height: 18px; min-height: 18px; margin: 3px 0 0; }
+.button-with-icon { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.button-with-icon svg { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.invoice-actions { align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; padding-top: 20px; }
+.invoice-actions .form-actions { flex-wrap: wrap; }
+.button-danger { border-color: var(--error); color: var(--error); }
+.button-danger:hover { background: #fff1ef; }
+
+.line-row legend { width: 100%; }
+.line-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.line-row .remove-line { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; height: 44px; margin: 0; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.line-row .remove-line:hover { background: #fff1ef; color: var(--error); }
+.remove-line svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 40rem) {
+  .invoice-actions { align-items: stretch; flex-direction: column; }
+  .invoice-actions .form-actions { flex-direction: row; }
+  .invoice-actions .form-actions button { flex: 1; }
+  .invoice-actions > form button { width: 100%; }
 }
