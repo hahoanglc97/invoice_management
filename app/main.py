@@ -172,13 +172,14 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
 
     @app.get("/lines", response_class=HTMLResponse)
     async def committed_lines(request: Request):
-        filters = _line_filters(request)
+        filters = _line_filters(request, validate_range=False)
         report = line_report(configured, **filters["query"])
         export_query = urlencode(filters["values"])
         return templates.TemplateResponse(
             request,
             "lines.html",
             {**filters, **report, "export_query": export_query},
+            status_code=422 if filters["date_error"] else 200,
         )
 
     @app.get("/lines.xlsx")
@@ -405,7 +406,7 @@ def _format_invoice_date(value: str) -> str:
     return date.fromisoformat(value).strftime("%d/%m/%Y")
 
 
-def _line_filters(request: Request) -> dict:
+def _line_filters(request: Request, *, validate_range: bool = True) -> dict:
     today = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
     first_day_date = today.replace(day=1)
     first_day = first_day_date.isoformat()
@@ -448,8 +449,11 @@ def _line_filters(request: Request) -> dict:
     else:
         date_from = parse_date("from", first_day)
         date_to = parse_date("to", today.isoformat())
+    date_error = ""
     if date_from and date_to and date_from > date_to:
-        raise HTTPException(status_code=422, detail="Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.")
+        date_error = "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."
+        if validate_range:
+            raise HTTPException(status_code=422, detail=date_error)
     supplier_id = parse_id("supplier")
     product_id = parse_id("product")
     query = request.query_params.get("q", "").strip()
@@ -459,6 +463,7 @@ def _line_filters(request: Request) -> dict:
         {"from": previous_month_first_day.isoformat(), "to": previous_month_last_day.isoformat(), **common_filters}
     )
     return {
+        "date_error": date_error,
         "selected_year": date.fromisoformat(date_from).year if date_from else today.year,
         "selected_month": date.fromisoformat(date_from).month if date_from else today.month,
         "date_from": date_from or "",

@@ -13,12 +13,12 @@
     {% include "navigation.html" %}
     <main class="lines-page">
       <p><a href="/">Quay lại danh sách hóa đơn</a></p>
-      <div class="page-heading"><h1>Dòng hàng đã ghi nhận</h1><a class="button" href="/lines.xlsx?{{ export_query }}">Tải Excel (.xlsx)</a></div>
+      <div class="page-heading"><h1>Dòng hàng đã ghi nhận</h1>{% if not date_error %}<a class="button" href="/lines.xlsx?{{ export_query }}">Tải Excel (.xlsx)</a>{% endif %}</div>
       <p class="line-active-range">Khoảng ngày:
         <strong>{{ date_from|invoice_date if date_from else 'Không giới hạn' }} – {{ date_to|invoice_date if date_to else 'Không giới hạn' }}</strong>
       </p>
-      <p class="line-report-total">Tổng thành tiền: <strong>{{ total|money }} đ</strong></p>
-      <details class="line-filter-panel">
+      {% if not date_error %}<p class="line-report-total">Tổng thành tiền: <strong>{{ total|money }} đ</strong></p>{% endif %}
+      <details class="line-filter-panel" {% if date_error %}open{% endif %}>
         <summary>Bộ lọc</summary>
       <form class="line-filters" method="get" action="/lines">
         <!-- Enter applies the current filters instead of the month shortcut. -->
@@ -40,11 +40,12 @@
         </div>
         <div class="field">
           <label for="filter-from">Từ ngày</label>
-          <input id="filter-from" type="date" name="from" value="{{ date_from }}">
+          <input id="filter-from" type="date" name="from" value="{{ date_from }}"{% if date_error %} aria-invalid="true" aria-describedby="filter-date-error"{% endif %}>
         </div>
         <div class="field">
           <label for="filter-to">Đến ngày</label>
-          <input id="filter-to" type="date" name="to" value="{{ date_to }}">
+          <input id="filter-to" type="date" name="to" value="{{ date_to }}"{% if date_error %} aria-invalid="true" aria-describedby="filter-date-error"{% endif %}>
+          {% if date_error %}<small id="filter-date-error" class="field-error" role="alert">{{ date_error }}</small>{% endif %}
         </div>
         <div class="field">
           <label for="filter-supplier">Nhà cung cấp</label>
@@ -76,6 +77,7 @@
         <a href="{{ previous_month_url }}">Tháng trước</a>
 
       </nav>
+      {% if not date_error %}
       <div class="line-table-scroll">
         <table class="lines-table" id="lines-table">
           <thead>
@@ -107,9 +109,11 @@
           </tfoot>
         </table>
       </div>
+      {% endif %}
     </main>
     <script>
-      document.querySelector(".line-filter-panel").open = !window.matchMedia("(max-width: 600px)").matches;
+      const filterPanel = document.querySelector(".line-filter-panel");
+      filterPanel.open = filterPanel.open || !window.matchMedia("(max-width: 600px)").matches;
 
       document.querySelectorAll(".sort-column").forEach((button) => {
         button.addEventListener("click", () => {

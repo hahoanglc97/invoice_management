@@ -1,6 +1,7 @@
 import re
 from datetime import datetime, timedelta
 from html import unescape
+from html.parser import HTMLParser
 from io import BytesIO
 from zoneinfo import ZoneInfo
 
@@ -8,6 +9,36 @@ import pytest
 from openpyxl import load_workbook
 
 from tests.test_review import create_catalog, image_bytes, line_form, signed_in, upload
+
+
+class LineFilterForm(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.values = {}
+        self.in_form = False
+        self.select = None
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "form" and attrs.get("class") == "line-filters":
+            self.in_form = True
+            self.action = attrs["action"]
+            self.method = attrs["method"]
+        if not self.in_form:
+            return
+        if tag == "input":
+            self.values[attrs["name"]] = attrs.get("value", "")
+        elif tag == "select":
+            self.select = attrs["name"]
+        elif tag == "option" and "selected" in attrs:
+            self.values[self.select] = attrs["value"]
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.in_form = False
+        elif tag == "select":
+            self.select = None
 
 
 def _commit(client, *, supplier_id, product_id, number, invoice_date, amount, product):
@@ -151,3 +182,67 @@ def test_calendar_month_keeps_filters_and_exports_matching_report(app_factory, y
 def test_calendar_month_rejects_invalid_values(app_factory, year, month):
     with signed_in(app_factory) as (_app, client):
         assert client.get("/lines", params={"period": "month", "year": year, "month": month}).status_code == 422
+
+
+def test_date_range_form_keeps_filters_and_recovers_after_correction(app_factory):
+    with signed_in(app_factory) as (_app, client):
+        supplier, product = create_catalog(client)
+        other_supplier = client.post("/api/suppliers", json={"name": "Khác"}).json()["id"]
+        other_product = client.post("/api/products", json={"name": "Trà", "unit": "hộp"}).json()["id"]
+        for number, day, amount, supplier_id, product_id in [
+            ("RANGE-1", "2024-02-01", 100, supplier, product),
+            ("RANGE-2", "2024-02-29", 200, supplier, product),
+            ("RANGE-OLD", "2024-01-31", 400, supplier, product),
+            ("RANGE-SUPPLIER", "2024-02-29", 800, other_supplier, product),
+            ("RANGE-PRODUCT", "2024-02-29", 1600, supplier, other_product),
+            ("UNRELATED", "2024-02-29", 3200, supplier, product),
+        ]:
+            _commit(client, supplier_id=supplier_id, product_id=product_id, number=number,
+                    invoice_date=day, amount=amount, product="Gạo")
+
+        initial = LineFilterForm(client.get("/lines").text)
+        assert initial.method == "get"
+        params = {**initial.values, "from": "2024-02-29", "to": "2024-02-01",
+                  "supplier": str(supplier), "product": str(product), "q": "RANGE"}
+        invalid = client.get(initial.action, params=params)
+        message = "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."
+        assert invalid.status_code == 422
+        assert invalid.headers["content-type"].startswith("text/html")
+        assert '<details class="line-filter-panel" open>' in invalid.text
+        assert f'<small id="filter-date-error" class="field-error" role="alert">{message}</small>' in invalid.text
+        assert invalid.text.count('aria-invalid="true" aria-describedby="filter-date-error"') == 2
+        assert 'class="line-report-total"' not in invalid.text
+        assert 'href="/lines.xlsx' not in invalid.text
+        form = LineFilterForm(invalid.text)
+        assert {name: form.values[name] for name in ("from", "to", "supplier", "product", "q")} == {
+            name: params[name] for name in ("from", "to", "supplier", "product", "q")
+        }
+
+        export = client.get("/lines.xlsx", params=params)
+        assert export.status_code == 422
+        assert export.json() == {"detail": message}
+
+        month = client.get(form.action, params={**form.values, "period": "month"})
+        assert month.status_code == 200
+        assert 'name="from" value="2024-02-01"' in month.text
+        assert 'name="to" value="2024-02-29"' in month.text
+        assert '<strong>300 đ</strong>' in month.text
+
+        corrected = client.get(form.action, params={**form.values, "from": "2024-02-01", "to": "2024-02-29"})
+        assert corrected.status_code == 200
+        assert 'id="filter-date-error"' not in corrected.text
+        assert "RANGE-1" in corrected.text and "RANGE-2" in corrected.text
+        for excluded in ("RANGE-OLD", "RANGE-SUPPLIER", "RANGE-PRODUCT", "UNRELATED"):
+            assert excluded not in corrected.text
+        assert '<strong>300 đ</strong>' in corrected.text
+
+        corrected_form = LineFilterForm(corrected.text)
+        equal = client.get(corrected_form.action, params={**corrected_form.values, "from": "2024-02-29"})
+        assert equal.status_code == 200
+        assert "RANGE-2" in equal.text and "RANGE-1" not in equal.text
+        assert '<strong>200 đ</strong>' in equal.text
+        export_url = unescape(re.search(r'href="(/lines.xlsx[^"]+)"', equal.text).group(1))
+        sheet = load_workbook(BytesIO(client.get(export_url).content), data_only=True).active
+        assert sheet.max_row == 3
+        assert sheet.cell(2, 3).value == "RANGE-2"
+        assert sheet.cell(3, 9).value == 200
