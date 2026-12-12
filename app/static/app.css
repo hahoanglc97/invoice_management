@@ -548,8 +548,8 @@ li {
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    min-height: 3rem;
-    padding: 0.55rem 0;
+    min-height: 2rem;
+    padding: 0.25rem 0;
     border-bottom: 1px solid #d8dfdc;
     font-weight: 650;
     cursor: pointer;
@@ -557,18 +557,33 @@ li {
   }
 
   .photo-details > summary span {
-    color: #52605b;
-    font-size: 0.85rem;
-    font-weight: 400;
+    display: none;
   }
 
-  .photo-stage {
-    max-height: 48vh;
+  .invoice-photo .photo-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 0.5rem;
   }
 
-  .photo-stage img {
-    max-height: 48vh;
-    margin: 0 auto;
+  .invoice-photo .photo-stage,
+  .invoice-photo .photo-stage img {
+    height: 96px;
+    max-height: 96px;
+  }
+
+  .invoice-photo .photo-controls {
+    margin-top: 0;
+    padding: 0;
+  }
+
+  .invoice-photo .photo-controls > :not([data-open-photo]) {
+    display: none;
+  }
+
+  .invoice-photo figcaption {
+    font-size: 0.875rem;
   }
 
   .photo-controls {
@@ -660,8 +675,18 @@ li {
     flex: 1 1 100%;
   }
 
+  .photo-dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
   .photo-stage-dialog {
-    height: calc(100dvh - 9rem);
+    flex: 1;
+    min-height: 0;
+  }
+
+  .photo-dialog .photo-controls {
+    flex-shrink: 0;
   }
 
   .photo-dialog {
@@ -798,7 +823,7 @@ h1 { font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 620; letter-spacing: -.0
  input:not([type=radio]), select, textarea { min-width: 0; max-width: 100%; font-size: 16px; }
  main { padding-bottom: max(32px, env(safe-area-inset-bottom)); }
  .app-header { padding-inline: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)); }
- .photo-dialog { max-height: 95dvh; }
+ .photo-dialog { max-height: 100dvh; }
 }
 @media (max-width: 600px) {
  .page-heading .button { width: 100%; }
