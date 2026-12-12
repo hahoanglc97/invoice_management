@@ -221,7 +221,9 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
 
     @app.get("/upload", response_class=HTMLResponse)
     async def upload_page(request: Request):
-        return templates.TemplateResponse(request, "upload.html", {"error": ""})
+        return templates.TemplateResponse(
+            request, "upload.html", {"error": "", "max_upload_mb": configured.max_upload_mb}
+        )
 
     @app.post("/upload", response_class=HTMLResponse)
     async def upload_invoice(
@@ -515,7 +517,7 @@ def _upload_error(request: Request, templates: Jinja2Templates, message: str, st
     return templates.TemplateResponse(
         request,
         "upload.html",
-        {"error": message},
+        {"error": message, "max_upload_mb": request.app.state.settings.max_upload_mb},
         status_code=status_code,
     )
 
