@@ -466,8 +466,6 @@ def _line_filters(request: Request, *, validate_range: bool = True) -> dict:
     )
     return {
         "date_error": date_error,
-        "selected_year": date.fromisoformat(date_from).year if date_from else today.year,
-        "selected_month": date.fromisoformat(date_from).month if date_from else today.month,
         "date_from": date_from or "",
         "date_to": date_to or "",
         "supplier_filter": str(supplier_id or ""),
@@ -475,6 +473,8 @@ def _line_filters(request: Request, *, validate_range: bool = True) -> dict:
         "quick_query": query,
         "values": {"from": date_from or "", "to": date_to or "", "supplier": supplier_id or "", "product": product_id or "", "q": query},
         "query": {"date_from": date_from, "date_to": date_to, "supplier_id": supplier_id, "product_id": product_id, "query": query},
+        "this_month_active": date_from == first_day and date_to == today.isoformat(),
+        "previous_month_active": date_from == previous_month_first_day.isoformat() and date_to == previous_month_last_day.isoformat(),
         "this_month_url": this_month_url,
         "previous_month_url": previous_month_url,
     }

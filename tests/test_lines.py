@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from html import unescape
 from html.parser import HTMLParser
 from io import BytesIO
@@ -202,8 +202,9 @@ def test_date_range_form_keeps_filters_and_recovers_after_correction(app_factory
 
         initial_page = client.get("/lines").text
         initial = LineFilterForm(initial_page)
-        year_input = re.search(r'<input id="filter-year"[^>]+>', initial_page).group()
-        assert "required" not in year_input
+        assert 'id="filter-year"' not in initial_page
+        assert 'id="filter-month"' not in initial_page
+        assert "Áp dụng tháng" not in initial_page
         assert initial.method == "get"
         params = {**initial.values, "year": "", "from": "2024-02-29", "to": "2024-02-01",
                   "supplier": str(supplier), "product": str(product), "q": "RANGE"}
@@ -225,12 +226,6 @@ def test_date_range_form_keeps_filters_and_recovers_after_correction(app_factory
         assert export.status_code == 422
         assert export.json() == {"detail": message}
 
-        month = client.get(form.action, params={**form.values, "period": "month"})
-        assert month.status_code == 200
-        assert 'name="from" value="2024-02-01"' in month.text
-        assert 'name="to" value="2024-02-29"' in month.text
-        assert '<strong>300 đ</strong>' in month.text
-
         corrected = client.get(form.action, params={**form.values, "year": "", "from": "2024-02-01", "to": "2024-02-29"})
         assert corrected.status_code == 200
         assert 'id="filter-date-error"' not in corrected.text
@@ -249,3 +244,52 @@ def test_date_range_form_keeps_filters_and_recovers_after_correction(app_factory
         assert sheet.max_row == 3
         assert sheet.cell(2, 3).value == "RANGE-2"
         assert sheet.cell(3, 9).value == 200
+
+
+@pytest.mark.parametrize("utc_now", ["2026-12-31T18:30:00+00:00", "2027-01-15T10:00:00+00:00"])
+def test_month_shortcuts_match_exact_ranges_and_export_across_year_boundary(app_factory, monkeypatch, utc_now):
+    import app.main as main
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromisoformat(utc_now).astimezone(tz or timezone.utc)
+
+    monkeypatch.setattr(main, "datetime", FixedDatetime)
+    today = FixedDatetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+    first = today.replace(day=1)
+    previous_end = first - timedelta(days=1)
+    previous_start = previous_end.replace(day=1)
+    with signed_in(app_factory) as (_app, client):
+        supplier, product = create_catalog(client)
+        for number, day, amount in [("MATCH-CURRENT", first, 100), ("MATCH-PREVIOUS", previous_start, 200),
+                                     ("MATCH-LAST", previous_end, 300), ("OTHER", previous_end, 800)]:
+            _commit(client, supplier_id=supplier, product_id=product, number=number,
+                    invoice_date=day.isoformat(), amount=amount, product="Gạo")
+        fresh = client.get("/lines")
+        assert f'name="from" value="{first}"' in fresh.text
+        assert f'name="to" value="{today}"' in fresh.text
+        assert re.search(r'aria-current="date"[^>]*>.*?Tháng này', fresh.text, re.S)
+        assert fresh.text.count('aria-current="date"') == 1
+        page = client.get("/lines", params={"supplier": supplier, "product": product, "q": "MATCH"})
+        shortcuts = re.findall(r'class="button-secondary button-with-icon line-period" href="([^"]+)"', page.text)
+        assert len(shortcuts) == 2
+        for url, start, end, expected, total in [
+            (shortcuts[0], first, today, {"MATCH-CURRENT"}, 100),
+            (shortcuts[1], previous_start, previous_end, {"MATCH-PREVIOUS", "MATCH-LAST"}, 500),
+        ]:
+            report = client.get(unescape(url))
+            form = LineFilterForm(report.text)
+            assert form.values == {"from": str(start), "to": str(end), "supplier": str(supplier),
+                                   "product": str(product), "q": "MATCH"}
+            assert report.text.count('aria-current="date"') == 1
+            assert f'<strong>{total} đ</strong>' in report.text
+            export_url = unescape(re.search(r'href="(/lines.xlsx[^"]+)"', report.text).group(1))
+            sheet = load_workbook(BytesIO(client.get(export_url).content), data_only=True).active
+            assert {sheet.cell(row, 3).value for row in range(2, sheet.max_row)} == expected
+            assert sheet.cell(sheet.max_row, 9).value == total
+            assert all(start <= sheet.cell(row, 1).value.date() <= end for row in range(2, sheet.max_row))
+        custom = client.get("/lines", params={"from": str(first), "to": str(today + timedelta(days=1))})
+        assert 'aria-current="date"' not in custom.text
+        unlimited = client.get("/lines", params={"from": "", "to": ""})
+        assert 'aria-current="date"' not in unlimited.text
