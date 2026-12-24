@@ -1,8 +1,11 @@
 import sqlite3
+import unicodedata
 from pathlib import Path
 
+from app.values import product_key
+
 DATABASE_FILENAME = "invoices.sqlite3"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 _CREATE_INVOICES = """
 CREATE TABLE invoices (
@@ -70,9 +73,24 @@ ALTER TABLE invoice_lines ADD COLUMN product_text TEXT NOT NULL DEFAULT '';
 """
 
 
+# Drafts used to fall back to the AI supplier name at render time; store it instead.
+_BACKFILL_SUPPLIER_TEXT = """
+UPDATE invoices
+SET supplier_text = COALESCE(json_extract(extraction_json, '$.supplier_name'), '')
+WHERE status = 'draft' AND supplier_id IS NULL AND supplier_text = ''
+  AND extraction_json IS NOT NULL
+"""
+
+
+def search_key(value: str | None) -> str:
+    """Case- and composition-insensitive form; SQLite NOCASE only folds ASCII."""
+    return unicodedata.normalize("NFC", value or "").casefold()
+
+
 def connect_database(data_dir: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(data_dir / DATABASE_FILENAME)
     connection.row_factory = sqlite3.Row
+    connection.create_function("search_key", 1, search_key, deterministic=True)
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
 
@@ -89,14 +107,24 @@ def initialize_database(data_dir: Path) -> None:
             connection.execute(_CREATE_INVOICES)
             connection.executescript(_CREATE_EXTRACTION_TABLES)
             connection.executescript(_MIGRATE_TO_3)
-            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            connection.execute(f"PRAGMA user_version = 3")
         elif version == 1:
             connection.executescript(_CREATE_EXTRACTION_TABLES)
             connection.executescript(_MIGRATE_TO_3)
-            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            connection.execute(f"PRAGMA user_version = 3")
         elif version == 2:
             connection.executescript(_MIGRATE_TO_3)
-            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            connection.execute(f"PRAGMA user_version = 3")
         connection.commit()
+        if version < 4:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(_BACKFILL_SUPPLIER_TEXT)
+                for row in connection.execute("SELECT id, name, unit FROM products").fetchall():
+                    connection.execute(
+                        "UPDATE products SET name_key = ? WHERE id = ?",
+                        (product_key(row["name"], row["unit"]), row["id"]),
+                    )
+                connection.execute("PRAGMA user_version = 4")
     finally:
         connection.close()

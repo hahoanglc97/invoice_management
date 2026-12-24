@@ -50,4 +50,4 @@ def name_key(value: str) -> str:
 
 
 def product_key(name: str, unit: str) -> str:
-    return f"{name_key(name)} {name_key(unit)}"
+    return f"{name_key(name)}\x1f{name_key(unit)}"

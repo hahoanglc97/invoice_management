@@ -59,6 +59,7 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
     attempts: dict[str, LoginAttempt] = {}
     attempts_lock = threading.Lock()
     templates = Jinja2Templates(directory="app/templates")
+    templates.env.finalize = lambda value: "" if value is None else value
     templates.env.filters["money"] = _format_money
     templates.env.filters["invoice_date"] = _format_invoice_date
     templates.env.filters["upload_time"] = _format_upload_time
@@ -197,6 +198,10 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
                 row["product_name"], row["printed_name"], quantity, row["unit"],
                 row["unit_price"], row["amount"],
             ])
+        for cells in sheet.iter_rows(min_row=2):
+            for cell in cells:
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"  # never evaluate invoice text as a formula
         total_row = sheet.max_row + 1
         sheet.append(["Tổng", None, None, None, None, None, None, None, report["total"]])
         sheet.freeze_panes = "A2"
@@ -216,7 +221,7 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
         return Response(
             output.getvalue(),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f'attachment; filename="dong-hang-{start}-{end}.xlsx' },
+            headers={"Content-Disposition": f'attachment; filename="dong-hang-{start}-{end}.xlsx"' },
         )
 
     @app.get("/upload", response_class=HTMLResponse)
