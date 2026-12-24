@@ -49,3 +49,20 @@ def test_search_ignores_vietnamese_case_and_treats_wildcards_literally(app_facto
         assert client.get("/api/suppliers", params={"q": "đại"}).json()[0]["label"] == "Đại Phát"
         assert client.get("/api/products", params={"q": "đường"}).json()
         assert client.get("/api/products", params={"q": "%"}).json() == []
+
+
+def test_products_with_same_joined_text_stay_distinct(app_factory):
+    with signed_in(app_factory) as (app, client):
+        _, first = create_catalog(client, product_name="Mắm chai", unit="lớn")
+        _, second = create_catalog(client, product_name="Mắm", unit="chai lớn")
+        assert first != second
+
+        # Upgrade from schema 3 rewrites old keys, so existing products are still matched.
+        data_dir = app.state.settings.data_dir
+        with sqlite3.connect(data_dir / "invoices.sqlite3") as connection:
+            connection.execute("UPDATE products SET name_key = 'mắm chai lớn' WHERE id = ?", (first,))
+            connection.execute("DELETE FROM products WHERE id = ?", (second,))
+            connection.execute("PRAGMA user_version = 3")
+        initialize_database(data_dir)
+        _, again = create_catalog(client, product_name="Mắm chai", unit="lớn")
+        assert again == first

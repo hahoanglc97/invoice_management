@@ -2,6 +2,8 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
+from app.values import product_key
+
 DATABASE_FILENAME = "invoices.sqlite3"
 SCHEMA_VERSION = 4
 
@@ -118,6 +120,11 @@ def initialize_database(data_dir: Path) -> None:
             with connection:
                 connection.execute("BEGIN IMMEDIATE")
                 connection.execute(_BACKFILL_SUPPLIER_TEXT)
+                for row in connection.execute("SELECT id, name, unit FROM products").fetchall():
+                    connection.execute(
+                        "UPDATE products SET name_key = ? WHERE id = ?",
+                        (product_key(row["name"], row["unit"]), row["id"]),
+                    )
                 connection.execute("PRAGMA user_version = 4")
     finally:
         connection.close()
