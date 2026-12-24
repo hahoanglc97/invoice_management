@@ -74,8 +74,7 @@ def list_invoices(settings: Settings) -> list[sqlite3.Row]:
     try:
         return connection.execute(
             """
-            SELECT i.*, COALESCE(NULLIF(i.supplier_text, ''), s.name,
-                json_extract(i.extraction_json, '$.supplier_name')) AS supplier_name
+            SELECT i.*, COALESCE(NULLIF(i.supplier_text, ''), s.name) AS supplier_name
             FROM invoices i
             LEFT JOIN suppliers s ON s.id = i.supplier_id
             ORDER BY CASE i.status WHEN 'draft' THEN 0 ELSE 1 END,
@@ -263,11 +262,12 @@ def _apply_extraction(settings: Settings, invoice_id: str, result: ExtractionRes
             if supplier:
                 supplier_id = supplier["id"]
         connection.execute(
-            """UPDATE invoices SET supplier_id = ?, supplier_text = '', number = ?, invoice_date = ?, printed_total = ?,
+            """UPDATE invoices SET supplier_id = ?, supplier_text = ?, number = ?, invoice_date = ?, printed_total = ?,
                 extraction_json = ?, extraction_status = 'done', extraction_error = NULL,
                 updated_at = CURRENT_TIMESTAMP WHERE id = ?""",
             (
                 supplier_id,
+                "" if supplier_id else result.supplier_name or "",
                 result.invoice_number or "",
                 result.invoice_date.isoformat() if result.invoice_date else None,
                 result.total,
@@ -353,14 +353,10 @@ def review_data(settings: Settings, invoice_id: str):
             ).fetchone()
         form = {
             "supplier_id": str(invoice["supplier_id"] or ""),
-            "supplier_text": invoice["supplier_text"] or (supplier["name"] if supplier else "") or (
-                extraction.get("supplier_name", "") if extraction else ""
-            ),
-            "number": invoice["number"] or (extraction.get("invoice_number", "") if extraction else ""),
-            "invoice_date": invoice["invoice_date"] or (extraction.get("invoice_date", "") if extraction else ""),
-            "printed_total": str(invoice["printed_total"] if invoice["printed_total"] is not None else (
-                extraction.get("total", "") if extraction else ""
-            )),
+            "supplier_text": invoice["supplier_text"] or (supplier["name"] if supplier else ""),
+            "number": invoice["number"],
+            "invoice_date": invoice["invoice_date"] or "",
+            "printed_total": str(invoice["printed_total"] if invoice["printed_total"] is not None else ""),
             "note": invoice["note"],
             "lines": [
                 {

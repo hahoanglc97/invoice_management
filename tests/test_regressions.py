@@ -1,0 +1,43 @@
+import re
+import sqlite3
+from io import BytesIO
+
+from openpyxl import load_workbook
+
+from app.database import initialize_database
+from tests.test_review import FakeExtractor, create_catalog, image_bytes, line_form, signed_in, upload
+
+BLANK = {"action": "save", "supplier_id": "", "supplier_text": "", "number": "",
+         "invoice_date": "", "printed_total": "", "note": ""}
+
+
+def extracted_invoice(client):
+    response = client.post("/upload", files={"file": ("a.jpg", image_bytes(), "image/jpeg")},
+                           follow_redirects=False)
+    return response.headers["location"]
+
+
+def field(html, name):
+    return re.search(rf'name="{name}"[^>]*?value="([^"]*)"', html).group(1)
+
+
+def test_unread_ai_fields_render_blank(app_factory):
+    result = {**FakeExtractor().result, "lines": [{"name": "Gạo"}]}
+    with signed_in(app_factory, FakeExtractor(result)) as (_app, client):
+        html = client.get(extracted_invoice(client)).text
+        for name in ("supplier_text", "number", "printed_total", "invoice_date"):
+            assert field(html, name) == ""
+        assert '"None"' not in html
+
+
+def test_cleared_ai_values_stay_cleared(app_factory):
+    result = {"supplier_name": "Đại Phát", "invoice_number": "SAI", "invoice_date": "2026-12-01",
+              "total": 999, "lines": []}
+    with signed_in(app_factory, FakeExtractor(result)) as (_app, client):
+        url = extracted_invoice(client)
+        assert field(client.get(url).text, "supplier_text") == "Đại Phát"
+        client.post(url, data=BLANK)
+        html = client.get(url).text
+        for name in ("supplier_text", "number", "printed_total", "invoice_date"):
+            assert field(html, name) == ""
+        assert "Đại Phát" not in client.get("/").text

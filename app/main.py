@@ -59,6 +59,7 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
     attempts: dict[str, LoginAttempt] = {}
     attempts_lock = threading.Lock()
     templates = Jinja2Templates(directory="app/templates")
+    templates.env.finalize = lambda value: "" if value is None else value
     templates.env.filters["money"] = _format_money
     templates.env.filters["invoice_date"] = _format_invoice_date
     templates.env.filters["upload_time"] = _format_upload_time

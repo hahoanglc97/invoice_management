@@ -82,7 +82,7 @@
 
   const highlight = (input) => {
     const aiValue = input.dataset.aiValue;
-    input.classList.toggle("ai-highlight", aiValue !== undefined && input.value === aiValue);
+    input.classList.toggle("ai-highlight", Boolean(aiValue) && input.value === aiValue);
   };
   form.querySelectorAll("input[data-ai-value]").forEach((input) => {
     input.addEventListener("input", () => highlight(input));
