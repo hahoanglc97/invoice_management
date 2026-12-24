@@ -516,7 +516,8 @@ def _commit_saved_draft(connection: sqlite3.Connection, invoice_id: str) -> dict
     ).fetchall()
     if not lines:
         errors["lines"] = "Thêm ít nhất một dòng hàng."
-    for index, line in enumerate(lines):
+    for line in lines:
+        index = line["position"]  # form row; blank rows are not stored
         if not line["product_id"]:
             errors[f"lines.{index}.product_id"] = "Chọn sản phẩm."
         if line["quantity"] is None:

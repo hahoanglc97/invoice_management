@@ -66,3 +66,12 @@ def test_products_with_same_joined_text_stay_distinct(app_factory):
         initialize_database(data_dir)
         _, again = create_catalog(client, product_name="Mắm chai", unit="lớn")
         assert again == first
+
+
+def test_line_errors_point_at_the_right_row(app_factory):
+    with signed_in(app_factory) as (_app, client):
+        rows = line_form(None, name="thiếu sản phẩm", amount="5")
+        rows = {key: [""] + values for key, values in rows.items()}
+        response = client.post(f"/invoices/{upload(client)}", data={**BLANK, "action": "commit", **rows})
+        second_row = response.text.split('class="line-row"')[2]
+        assert "Chọn sản phẩm.</small>" in second_row
