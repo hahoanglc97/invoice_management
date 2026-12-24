@@ -75,3 +75,16 @@ def test_line_errors_point_at_the_right_row(app_factory):
         response = client.post(f"/invoices/{upload(client)}", data={**BLANK, "action": "commit", **rows})
         second_row = response.text.split('class="line-row"')[2]
         assert "Chọn sản phẩm.</small>" in second_row
+
+
+def test_export_keeps_text_as_text_and_quotes_filename(app_factory):
+    with signed_in(app_factory) as (_app, client):
+        supplier, product = create_catalog(client)
+        client.post(f"/invoices/{upload(client)}", data={
+            **BLANK, "action": "commit", "supplier_id": str(supplier), "invoice_date": "2026-12-10",
+            **line_form(product, name="=1+1", amount="5"),
+        })
+        response = client.get("/lines.xlsx?from=2026-12-01&to=2026-12-31")
+        assert response.headers["content-disposition"].endswith('.xlsx"')
+        cell = load_workbook(BytesIO(response.content)).active["E2"]
+        assert (cell.value, cell.data_type) == ("=1+1", "s")
