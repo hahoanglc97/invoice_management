@@ -1,4 +1,5 @@
 import sqlite3
+import unicodedata
 from pathlib import Path
 
 DATABASE_FILENAME = "invoices.sqlite3"
@@ -79,9 +80,15 @@ WHERE status = 'draft' AND supplier_id IS NULL AND supplier_text = ''
 """
 
 
+def search_key(value: str | None) -> str:
+    """Case- and composition-insensitive form; SQLite NOCASE only folds ASCII."""
+    return unicodedata.normalize("NFC", value or "").casefold()
+
+
 def connect_database(data_dir: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(data_dir / DATABASE_FILENAME)
     connection.row_factory = sqlite3.Row
+    connection.create_function("search_key", 1, search_key, deterministic=True)
     connection.execute("PRAGMA foreign_keys = ON")
     return connection
 

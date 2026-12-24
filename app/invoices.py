@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.config import Settings
-from app.database import connect_database
+from app.database import connect_database, search_key
 from app.extractor import ExtractedLine, ExtractionError, ExtractionResult, Extractor
 from app.values import calculate_amount, name_key, parse_money, parse_quantity, product_key
 
@@ -110,12 +110,11 @@ def line_report(
         conditions.append("il.product_id = ?")
         parameters.append(product_id)
     if query:
+        columns = ("i.number", "i.original_upload_name", "s.name", "p.name", "il.printed_name")
         conditions.append(
-            """(i.number LIKE ? COLLATE NOCASE OR i.original_upload_name LIKE ? COLLATE NOCASE
-               OR s.name LIKE ? COLLATE NOCASE OR p.name LIKE ? COLLATE NOCASE
-               OR il.printed_name LIKE ? COLLATE NOCASE)"""
+            "(" + " OR ".join(f"instr(search_key({column}), ?) > 0" for column in columns) + ")"
         )
-        parameters.extend([f"%{query}%"] * 5)
+        parameters.extend([search_key(query)] * len(columns))
     where = " AND ".join(conditions)
     connection = connect_database(settings.data_dir)
     try:
@@ -603,8 +602,8 @@ def search_catalog(settings: Settings, kind: str, query: str) -> list[dict]:
     connection = connect_database(settings.data_dir)
     try:
         rows = connection.execute(
-            f"SELECT {columns} FROM {table} WHERE {label} LIKE ? COLLATE NOCASE ORDER BY name LIMIT 20",
-            (f"%{query.strip()}%",),
+            f"SELECT {columns} FROM {table} WHERE instr(search_key({label}), ?) > 0 ORDER BY name LIMIT 20",
+            (search_key(query.strip()),),
         ).fetchall()
         return [
             {"id": row["id"], "label": row["name"] if kind == "suppliers" else f"{row['name']} · {row['unit']}"}

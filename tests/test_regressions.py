@@ -41,3 +41,11 @@ def test_cleared_ai_values_stay_cleared(app_factory):
         for name in ("supplier_text", "number", "printed_total", "invoice_date"):
             assert field(html, name) == ""
         assert "Đại Phát" not in client.get("/").text
+
+
+def test_search_ignores_vietnamese_case_and_treats_wildcards_literally(app_factory):
+    with signed_in(app_factory) as (_app, client):
+        create_catalog(client, "Đại Phát", "Đường")
+        assert client.get("/api/suppliers", params={"q": "đại"}).json()[0]["label"] == "Đại Phát"
+        assert client.get("/api/products", params={"q": "đường"}).json()
+        assert client.get("/api/products", params={"q": "%"}).json() == []
