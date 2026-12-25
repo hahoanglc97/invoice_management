@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
       target: runtime
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--reload"]
     ports:
       - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8000}:8000"
     environment:
@@ -20,6 +21,7 @@ services:
       DATA_DIR: /app/data
     volumes:
       - ./data:/app/data
+      - ./app:/app/app
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 15s

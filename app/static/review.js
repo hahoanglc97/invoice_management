@@ -92,67 +92,107 @@
     const input = picker.querySelector("input:not([type=hidden])");
     const options = picker.querySelector(".catalog-options");
     const createButton = picker.querySelector(".quick-create");
+    const feedback = picker.querySelector(".catalog-feedback");
     const kind = picker.dataset.kind;
     const hiddenId = kind === "suppliers"
       ? document.getElementById("supplier-id")
       : picker.closest(".line-row").querySelector('input[name="line_product_id"]');
     let timer;
 
-    const select = (item) => {
+    const select = (item, message = `Đã chọn ${item.label}.`) => {
       input.value = item.label;
       hiddenId.value = item.id;
       options.hidden = true;
       createButton.hidden = true;
+      feedback.textContent = message;
+      feedback.dataset.state = "success";
       highlight(input);
     };
 
     input.addEventListener("input", () => {
       hiddenId.value = "";
-      createButton.hidden = true;
+      feedback.textContent = "";
+      delete feedback.dataset.state;
+      createButton.hidden = !input.value.trim();
       window.clearTimeout(timer);
       timer = window.setTimeout(async () => {
         if (!input.value.trim()) {
           options.hidden = true;
           return;
         }
-        const response = await fetch(`/api/${kind}?q=${encodeURIComponent(input.value)}`, {
-          headers: { Accept: "application/json" },
-        });
-        if (!response.ok) return;
-        const matches = await response.json();
-        options.replaceChildren();
-        for (const item of matches) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.textContent = item.label;
-          button.addEventListener("click", () => select(item));
-          options.append(button);
+        try {
+          const response = await fetch(`/api/${kind}?q=${encodeURIComponent(input.value)}`, {
+            headers: { Accept: "application/json" },
+          });
+          if (!response.ok) throw new Error("Không tải được danh mục. Bạn vẫn có thể tạo mới.");
+          const matches = await response.json();
+          options.replaceChildren();
+          for (const item of matches) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = item.label;
+            button.addEventListener("click", () => select(item));
+            options.append(button);
+          }
+          options.hidden = matches.length === 0;
+          createButton.hidden = matches.some((item) => item.label.toLocaleLowerCase() === input.value.trim().toLocaleLowerCase());
+        } catch (error) {
+          options.hidden = true;
+          createButton.hidden = false;
+          feedback.textContent = error.message || "Không tải được danh mục. Bạn vẫn có thể tạo mới.";
+          feedback.dataset.state = "error";
         }
-        options.hidden = matches.length === 0;
-        createButton.hidden = matches.some((item) => item.label.toLocaleLowerCase() === input.value.trim().toLocaleLowerCase());
       }, 140);
     });
 
     createButton.addEventListener("click", async () => {
-      const body = kind === "suppliers"
-        ? { name: input.value }
-        : {
-            name: input.value,
-            unit: picker.closest(".line-row").querySelector('input[name="line_printed_unit"]').value,
-          };
-      const response = await fetch(`/api/${kind}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) {
-        input.setCustomValidity(kind === "suppliers" ? "Không thể tạo nhà cung cấp." : "Nhập đơn vị in trước khi tạo sản phẩm.");
-        input.reportValidity();
-        input.setCustomValidity("");
+      feedback.textContent = kind === "suppliers" ? "Đang tạo nhà cung cấp…" : "Đang tạo sản phẩm…";
+      feedback.dataset.state = "pending";
+      createButton.disabled = true;
+      let body;
+      if (kind === "suppliers") {
+        body = { name: input.value.trim() };
+      } else {
+        const row = picker.closest(".line-row");
+        let ai = {};
+        try { ai = JSON.parse(row.querySelector('input[name="line_ai_json"]').value || "{}"); } catch (_error) { /* Use visible values below. */ }
+        const printedName = row.querySelector('input[name="line_printed_name"]').value.trim();
+        const printedUnit = row.querySelector('input[name="line_printed_unit"]').value.trim();
+        const savedUnit = row.querySelector('input[name="line_product_unit"]').value.trim();
+        body = {
+          name: input.value.trim() || printedName || (typeof ai.name === "string" ? ai.name.trim() : ""),
+          unit: printedUnit || savedUnit || (typeof ai.unit === "string" ? ai.unit.trim() : ""),
+        };
+      }
+      if (!body.name || (kind === "products" && !body.unit)) {
+        feedback.textContent = !body.name
+          ? (kind === "products" ? "Thiếu tên sản phẩm. Nhập tên vào ô Sản phẩm." : "Nhập tên nhà cung cấp.")
+          : "Thiếu đơn vị tính. Nhập đơn vị vào ô Đơn vị in.";
+        feedback.dataset.state = "error";
+        createButton.disabled = false;
         return;
       }
-      select(await response.json());
+      try {
+        const response = await fetch(`/api/${kind}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(body),
+        });
+        let result = {};
+        try { result = await response.json(); } catch (_error) { /* Use a readable fallback below. */ }
+        if (!response.ok) throw new Error(result.detail || "Không tạo được mục mới. Thử lại.");
+        select(result, `Đã tạo hoặc tìm thấy và chọn ${result.label}.`);
+      } catch (error) {
+        feedback.textContent = error.message || "Không kết nối được. Kiểm tra mạng rồi thử lại.";
+        feedback.dataset.state = "error";
+      } finally {
+        createButton.disabled = false;
+      }
     });
+
+    if (!hiddenId.value && input.value.trim()) {
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
   };
 
   const renumberLines = () => {
@@ -180,6 +220,7 @@
     row.querySelectorAll("small").forEach((node) => node.remove());
     row.querySelectorAll(".catalog-options").forEach((node) => { node.replaceChildren(); node.hidden = true; });
     row.querySelectorAll(".quick-create").forEach((node) => { node.hidden = true; });
+    row.querySelectorAll(".catalog-feedback").forEach((node) => { node.textContent = ""; delete node.dataset.state; });
   };
 
   const attachLine = (row) => {

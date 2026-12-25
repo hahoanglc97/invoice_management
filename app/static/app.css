@@ -121,6 +121,26 @@ li {
   color: #8a2d25;
 }
 
+.save-feedback {
+  margin: 0 0 1rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid #9fc6b5;
+  border-radius: 0.5rem;
+  background: #eef7f1;
+  color: #244d3b;
+}
+
+.save-feedback-error {
+  border-color: #d9aaa3;
+  background: #fff3f1;
+  color: #7b2922;
+}
+
+.save-feedback ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+}
+
 .field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -380,6 +400,20 @@ li {
   color: #1f4038;
   text-decoration: underline;
 }
+
+.catalog-feedback {
+  margin: 0.35rem 0 0;
+  font-size: 0.9rem;
+}
+
+.catalog-feedback:empty {
+  display: none;
+}
+
+.catalog-feedback[data-state="success"] { color: #286344; }
+.catalog-feedback[data-state="pending"] { color: var(--muted); }
+.catalog-feedback[data-state="error"] { color: var(--error); }
+.quick-create:disabled { cursor: wait; opacity: 0.65; }
 
 .field-error {
   color: #8a2d25;
@@ -881,4 +915,159 @@ h1 { font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 620; letter-spacing: -.0
   .invoice-actions .form-actions { flex-direction: row; }
   .invoice-actions .form-actions button { flex: 1; }
   .invoice-actions > form button { width: 100%; }
+}
+
+/* Button system */
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.65rem;
+  background: var(--accent);
+  box-shadow: 0 1px 2px #102a2414;
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease,
+    box-shadow 140ms ease, transform 140ms ease;
+}
+
+button:hover,
+.button:hover {
+  border-color: #0a4942;
+  background: #0a4942;
+  box-shadow: 0 3px 8px #102a2420;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+button:active,
+.button:active {
+  box-shadow: none;
+  transform: translateY(0);
+}
+
+button:disabled,
+.button[aria-disabled="true"] {
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 0.58;
+  transform: none;
+}
+
+.button-secondary {
+  border-color: #b9cbc6;
+  background: #f7faf9;
+  color: #214a42;
+}
+
+.button-secondary:hover {
+  border-color: #8eaaa2;
+  background: #eaf2ef;
+  color: #173d36;
+}
+
+.button-danger {
+  border-color: #e3c2bf;
+  background: #fff7f6;
+  color: #8b302a;
+}
+
+.button-danger:hover {
+  border-color: #c9827b;
+  background: #fceae8;
+  color: #74251f;
+}
+
+.quick-create {
+  width: auto;
+  min-height: 44px;
+  padding: 0.55rem 0.15rem;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.quick-create:hover {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: #0a4942;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.catalog-options button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 0.85rem;
+  border: 0;
+  border-bottom: 1px solid #e6edeb;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  color: var(--ink);
+  text-align: left;
+  font-weight: 500;
+  transform: none;
+}
+
+.catalog-options button:hover {
+  border-color: #e6edeb;
+  background: #edf4f1;
+  color: var(--ink);
+  box-shadow: none;
+}
+
+.sort-column {
+  width: auto;
+  min-height: 40px;
+  padding: 0.4rem 0.55rem;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  transform: none;
+}
+
+.sort-column:hover {
+  border-color: transparent;
+  background: #e8f0ed;
+  color: var(--ink);
+  box-shadow: none;
+  transform: none;
+}
+
+.line-row .remove-line {
+  width: 44px;
+  min-height: 44px;
+  border-color: transparent;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.line-row .remove-line:hover {
+  border-color: #f0d4d1;
+  background: #fff1ef;
+  color: var(--error);
+  box-shadow: none;
+}
+
+@media (max-width: 40rem) {
+  .quick-create,
+  .sort-column { width: auto; }
+  .line-row .remove-line { width: 44px; }
 }
