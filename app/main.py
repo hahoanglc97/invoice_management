@@ -77,10 +77,14 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
     )
     app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon():
+        return FileResponse("app/static/favicon.svg", media_type="image/svg+xml")
+
     @app.middleware("http")
     async def require_session(request: Request, call_next):
         path = request.url.path
-        if path in {"/health", "/login"} or path.startswith("/static/"):
+        if path in {"/health", "/login", "/favicon.ico"} or path.startswith("/static/"):
             return await call_next(request)
         token = request.cookies.get(SESSION_COOKIE, "")
         if not valid_session(token, configured.secret_key):
@@ -276,6 +280,7 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
         data = review_data(configured, invoice_id)
         if data is None:
             raise HTTPException(status_code=404, detail="Không tìm thấy hóa đơn.")
+        data["save_result"] = request.query_params.get("saved", "")
         return templates.TemplateResponse(request, "review.html", data)
 
     @app.post("/invoices/{invoice_id}", response_class=HTMLResponse)
@@ -297,7 +302,7 @@ def create_app(settings: Settings | None = None, *, extractor: Extractor | None 
             if errors is None:
                 raise HTTPException(status_code=409, detail="Trạng thái hóa đơn đã thay đổi. Hãy tải lại trang.")
             if not errors:
-                return RedirectResponse(f"/invoices/{invoice_id}", status_code=303)
+                return RedirectResponse(f"/invoices/{invoice_id}?saved={action}", status_code=303)
         data = submitted_review_data(configured, invoice_id, values, errors)
         return templates.TemplateResponse(request, "review.html", data, status_code=422)
 

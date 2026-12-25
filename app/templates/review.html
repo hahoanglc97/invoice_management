@@ -6,6 +6,7 @@
     <meta name="page-type" content="software">
     <meta name="site-kind" content="software">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="icon" href="/favicon.ico" type="image/svg+xml">
     <link rel="stylesheet" href="/static/app.css">
     <title>{% if invoice['status'] == 'committed' %}Hóa đơn đã ghi nhận{% else %}Rà soát hóa đơn{% endif %} · Sổ hóa đơn</title>
   </head>
@@ -38,6 +39,8 @@
         </figure>
 
         <div class="review-form-column">
+          {% if save_result == 'save' %}<p class="save-feedback" role="status">Đã lưu nháp.</p>{% endif %}
+          {% if save_result == 'commit' %}<p class="save-feedback" role="status">Đã ghi nhận hóa đơn.</p>{% endif %}
           <div class="extraction-controls">
             <p id="extraction-status" aria-live="polite">
               {% if invoice['status'] == 'committed' %}
@@ -75,7 +78,12 @@
           {% set extracting = invoice['extraction_status'] in ['pending', 'running'] %}
           {% if invoice['status'] == 'draft' and not extracting %}
             <form method="post" action="/invoices/{{ invoice['id'] }}" id="review-form">
-              {% if errors.get('invoice') %}<p role="alert">{{ errors['invoice'] }}</p>{% endif %}
+              {% if errors %}
+                <div class="save-feedback save-feedback-error" role="alert" tabindex="-1">
+                  <strong>Chưa lưu được. Kiểm tra các mục sau:</strong>
+                  <ul>{% for message in errors.values()|unique %}<li>{{ message }}</li>{% endfor %}</ul>
+                </div>
+              {% endif %}
               <input type="hidden" name="supplier_id" id="supplier-id" value="{{ form['supplier_id'] }}">
               <div class="field-grid">
                 <div class="field field-wide catalog-picker" data-kind="suppliers">
@@ -85,6 +93,7 @@
                          {% if form['supplier_text'] and extraction and form['supplier_text'] == extraction['supplier_name'] %}class="ai-highlight"{% endif %}>
                   <div class="catalog-options" hidden></div>
                   <button type="button" class="quick-create" hidden>Tạo nhà cung cấp mới</button>
+                  <p class="catalog-feedback" role="status" aria-live="polite"></p>
                   {% if invoice['supplier_id'] %}<small>Khớp nhà cung cấp đã có</small>{% endif %}
                   {% if errors.get('supplier_id') %}<small class="field-error">{{ errors['supplier_id'] }}</small>{% endif %}
                 </div>
@@ -147,7 +156,8 @@
                         <label for="line-{{ line_index }}-product_text">Sản phẩm</label>
                         <input id="line-{{ line_index }}-product_text" name="line_product_text" autocomplete="off" value="{{ line['product_text'] or line['printed_name'] }}">
                         <div class="catalog-options" hidden></div>
-                        <button type="button" class="quick-create" hidden>Tạo sản phẩm mới</button>
+                        <button type="button" class="quick-create" {% if line['product_id'] %}hidden{% endif %}>Tạo sản phẩm mới</button>
+                        <p class="catalog-feedback" role="status" aria-live="polite"></p>
                         {% if line['product_id'] %}<small>Sản phẩm gợi ý: {{ line['product_text'] }}</small>{% endif %}
                         {% if errors.get('lines.' ~ line_index ~ '.product_id') %}<small class="field-error">{{ errors['lines.' ~ line_index ~ '.product_id'] }}</small>{% endif %}
                         <input type="hidden" name="line_product_unit" value="{{ line['printed_unit'] }}">
@@ -249,6 +259,6 @@
         }, 2500);
       </script>
     {% endif %}
-    <script src="/static/review.js" defer></script>
+    <script src="/static/review.js?v=4" defer></script>
   </body>
 </html>
